@@ -1,0 +1,25 @@
+name: Build Mac Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and package the sample
+        env:
+          T: ${{ runner.temp }}/mac-app-probe
+        run: bash probe/build.sh mac shim package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacProbe-for-development-signing
+          path: ${{ runner.temp }}/mac-app-probe/MacProbe-for-development-signing.ipa
+          if-no-files-found: error
