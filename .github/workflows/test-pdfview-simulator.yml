@@ -1,0 +1,34 @@
+name: Test PDFView in Xcode Simulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare the Xcode project generator
+        run: |
+          if ! ruby -e 'require "xcodeproj"'; then
+            gem install xcodeproj --version 1.27.0 --user-install --no-document
+          fi
+      - name: Run PDFView UI tests on iPad Simulator
+        env:
+          T: ${{ runner.temp }}/pdfview-simulator-result
+        run: bash pdfview-ios/simulator/test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PDFView-Xcode-Simulator-Results
+          path: |
+            ${{ runner.temp }}/pdfview-simulator-result/PDFViewReader.xcresult.zip
+            ${{ runner.temp }}/pdfview-simulator-result/test-summary.json
+            ${{ runner.temp }}/pdfview-simulator-result/selected-device.json
+          if-no-files-found: warn
