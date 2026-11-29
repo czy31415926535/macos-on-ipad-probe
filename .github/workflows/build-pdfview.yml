@@ -1,0 +1,25 @@
+name: Build PDFView Reader
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build PDFView Reader for iPad
+        env:
+          T: ${{ runner.temp }}/pdfview-ipad
+        run: bash pdfview-ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFViewReader-for-development-signing
+          path: ${{ runner.temp }}/pdfview-ipad/PDFViewReader-for-development-signing.ipa
+          if-no-files-found: error
