@@ -13,7 +13,15 @@ git -C "$CHECKOUT" cat-file -e "$RUFF_REV^{commit}" 2>/dev/null || git -C "$CHEC
 WORK="$HOME/.cache/terrarium-ruff-$RUFF_REV"
 [ -d "$WORK" ] || git -C "$CHECKOUT" worktree add --detach "$WORK" "$RUFF_REV"
 
-rustup target add wasm32-unknown-unknown >/dev/null
-CARGO_TARGET_DIR="$HOME/.cache/terrarium-cargo-target" \
-  wasm-pack build "$WORK/crates/ty_wasm" --target web --release --out-dir "$OUT"
+# Use the same rust-toolchain.toml for target installation and compilation.
+# On a fresh CI runner the project-wide default is not Ruff's pinned version.
+(
+  cd "$WORK"
+  toolchain=$(awk -F '"' '/^[[:space:]]*channel[[:space:]]*=/ { print $2; exit }' rust-toolchain.toml)
+  [ -n "$toolchain" ] || { echo "Missing Ruff Rust toolchain pin" >&2; exit 1; }
+  rustup toolchain install "$toolchain" --target wasm32-unknown-unknown --profile minimal
+  rustup target list --installed --toolchain "$toolchain" | grep -Fx wasm32-unknown-unknown
+  RUSTUP_TOOLCHAIN="$toolchain" CARGO_TARGET_DIR="$HOME/.cache/terrarium-cargo-target" \
+    wasm-pack build "crates/ty_wasm" --target web --release --out-dir "$OUT"
+)
 echo "$RUFF_REV" > "$OUT/.rev"
