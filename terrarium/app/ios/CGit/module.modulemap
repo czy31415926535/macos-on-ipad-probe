@@ -1,0 +1,7 @@
+// libgit2 for Swift (D64): `import CGit`. The headers are in
+// vendor/git/<platform>/include (scripts/build-git.sh); the glue is
+// Sources/Git/GitShim.c.
+module CGit [system] {
+    header "shim.h"
+    export *
+}

@@ -1,4 +1,4 @@
-name: Build PDFView Reader
+name: Build Terrarium Homework for iPad
 
 on:
   workflow_dispatch:
@@ -8,18 +8,34 @@ permissions:
 
 jobs:
   package:
+    if: github.ref == 'refs/heads/terrarium-ipad-homework'
     runs-on: xcode-27
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build PDFView Reader for iPad
-        env:
-          T: ${{ runner.temp }}/pdfview-ipad
-        run: bash pdfview-ios/build.sh
+      - name: Check or install missing build tools
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          missing=()
+          for tool in cmake uv wasm-pack; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if (( ${#missing[@]} )); then brew install "${missing[@]}"; fi
+          command -v rustup
+          node --version
+      - name: Build the local iPad application
+        run: |
+          chmod +x terrarium/app/ios/copy-web.sh
+          bash terrarium/app/scripts/package-ipad-homework.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: PDFViewReader-for-development-signing
-          path: ${{ runner.temp }}/pdfview-ipad/PDFViewReader-for-development-signing.ipa
+          name: Terrarium-Homework-for-development-signing
+          path: |
+            ${{ runner.temp }}/terrarium-delivery/*.ipa
+            ${{ runner.temp }}/terrarium-delivery/SHA256SUMS.txt
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
