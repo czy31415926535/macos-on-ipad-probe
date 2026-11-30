@@ -3,6 +3,11 @@
 # The GitHub job provides an isolated directory for transient build files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Vite loads these raw imports from the companion source directory.
+# Catch an incomplete checkout before downloading or compiling dependencies.
+for asset in ../uikit/README.md ../uikit/examples/Navigation.py; do
+  test -s "$asset" || { echo "Missing upstream source asset: $asset" >&2; exit 1; }
+done
 : "${RUNNER_TEMP:?Expected an isolated macOS runner}"
 base=$(mktemp -d "$RUNNER_TEMP/terrarium-work.XXXXXX")
 trap 'rm -rf "$base"' EXIT
