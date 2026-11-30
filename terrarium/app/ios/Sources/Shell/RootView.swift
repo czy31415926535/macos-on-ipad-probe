@@ -42,6 +42,11 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        // Style this content only. A UIWindowScene may also contain
+        // transparent UIKit windows above the editor (e.g. text effects);
+        // an opaque background on those windows can cover the whole IDE.
+        .background { model.editorBackground.ignoresSafeArea() }
+        .preferredColorScheme(model.settings.appearance.colorScheme)
         .overlay(alignment: .top) { ToastView(text: model.toast) }
         .background { ShortcutButtons() }
         .background { VerticalBarProbe { model.verticalBar = $0 } }
@@ -100,7 +105,6 @@ struct RootView: View {
         }
         .environment(model)
         .onAppear {
-            model.applyAppearance()
             model.loadHalves()
             model.host.presenter = {
                 var vc = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController

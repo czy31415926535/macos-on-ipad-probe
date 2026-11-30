@@ -27,7 +27,7 @@ struct EditorSettings: Codable, Equatable {
         case system, light, dark
 
         var label: String { rawValue.capitalized }
-        var style: UIUserInterfaceStyle { self == .light ? .light : self == .dark ? .dark : .unspecified }
+        var colorScheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
     }
 
     var fontSize = 15
@@ -376,20 +376,7 @@ final class AppModel {
         s.fontSize = min(max(s.fontSize, EditorSettings.fontSizes.lowerBound), EditorSettings.fontSizes.upperBound)
         settings = s
         UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: "settings")
-        applyAppearance()
         for editor in editors { Task { _ = try? await editor.call("settings", [s.editorPayload]) } }
-    }
-
-    /// Light, dark or the system's, for every window (the editor pages and the
-    /// docs viewer follow it through prefers-color-scheme).
-    func applyAppearance() {
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows {
-                window.overrideUserInterfaceStyle = settings.appearance.style
-                // What shows where no view draws, e.g. while the keyboard slides in.
-                window.backgroundColor = UIColor(editorBackground)
-            }
-        }
     }
 
     /// The editor theme's background, light or dark as the window is: around the
@@ -666,7 +653,6 @@ final class AppModel {
                 await editorCall(pane, "settings", [settings.editorPayload])
                 if editorThemeList.isEmpty {
                     editorThemeList = await editorThemes()
-                    applyAppearance()
                 }
                 if pane < panes.count, let active = panes[pane].active, restored { await show(active, in: pane) }
             }

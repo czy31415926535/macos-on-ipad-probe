@@ -37,7 +37,7 @@ PLATFORMS=iphoneos bash scripts/build-git.sh
 if ! xcodebuild -project ios/Terrarium.xcodeproj -scheme Terrarium -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath "$base/derived" \
     CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= PRODUCT_BUNDLE_IDENTIFIER=com.ipadworkbench.terrarium \
-    INFOPLIST_KEY_CFBundleDisplayName='Terrarium Homework' CURRENT_PROJECT_VERSION=20261130.1 \
+    INFOPLIST_KEY_CFBundleDisplayName='Terrarium Homework' CURRENT_PROJECT_VERSION=20261130.2 \
     build > "$out/xcodebuild.log" 2>&1; then
   grep -E 'error:|warning:' "$out/xcodebuild.log" | tail -25 || true
   tail -8 "$out/xcodebuild.log"
