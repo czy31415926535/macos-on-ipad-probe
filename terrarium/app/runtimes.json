@@ -7,8 +7,8 @@
       "pyodide": "314.0.7",
       "cdn": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/",
       "docs": {
-        "url": "https://docs.python.org/3.14/archives/python-3.14-docs-html.zip",
-        "sha256": "ddf9993ce73d9da21fc9ed42feeff9b62c64504904096d9c8a4f6c4a09d3ec53"
+        "url": "https://www.python.org/ftp/python/doc/3.14.2/python-3.14.2-docs-html.zip",
+        "sha256": "158aea89d80b903e53f90fc3233b99c9a8b6efa5a69a356b4ee0eadec8f1d78a"
       }
     },
     {
@@ -18,8 +18,8 @@
       "cdn": "https://cdn.jsdelivr.net/pyodide/v315.0.0a2/full/",
       "prerelease": true,
       "docs": {
-        "url": "https://docs.python.org/3.15/archives/python-3.15-docs-html.zip",
-        "sha256": "d0e4ed418638c84d0a1142adaa111542413c71b21a3b1c07891b0a037849a6cd"
+        "url": "https://www.python.org/ftp/python/doc/3.15.0rc1/python-3.15.0rc1-docs-html.zip",
+        "sha256": "d80725141ec3385d8e2a4403882c5ff2769ef1f724671c30921932d038efc8ed"
       }
     }
   ]
