@@ -11,7 +11,7 @@ export function selection(state: EditorState): Span | null {
   return s.empty ? null : { start: state.doc.lineAt(s.from).number, end: state.doc.lineAt(s.to - 1).number };
 }
 
-// The innermost Python suite, not a regex on colons in strings/annotations.
+// Prefer the innermost parsed declaration, suite or element.
 // Comments, unfinished statements and unparsed regions fall back to one line.
 export function blockAt(state: EditorState, n: number): Span {
   const line = state.doc.line(n);
@@ -20,7 +20,7 @@ export function blockAt(state: EditorState, n: number): Span {
   if (pos < line.from) return fallback;
   const tree = ensureSyntaxTree(state, state.doc.length, 60);
   for (let node = tree?.resolveInner(pos, 1); node; node = node.parent ?? undefined) {
-    if (!/^(FunctionDefinition|ClassDefinition|ForStatement|WhileStatement|IfStatement|TryStatement|WithStatement|MatchStatement)$/.test(node.name)) continue;
+    if (!/^(FunctionDefinition|ClassDefinition|ForStatement|WhileStatement|IfStatement|TryStatement|WithStatement|MatchStatement|FunctionDeclaration|FunctionExpression|ArrowFunction|MethodDefinition|MethodDeclaration|ClassDeclaration|InterfaceDeclaration|StructDeclaration|FunctionItem|ImplItem|SwitchStatement|ForInStatement|Element|RuleSet|Object|Array)$/.test(node.name)) continue;
     const start = state.doc.lineAt(node.from).number;
     let end = state.doc.lineAt(Math.max(node.from, node.to - 1)).number;
     while (end > start && !state.doc.line(end).text.trim()) end--;

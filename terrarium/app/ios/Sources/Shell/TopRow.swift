@@ -33,7 +33,13 @@ enum NavigatorPane: String, CaseIterable, Identifiable {
 extension AppModel {
     var canStudy: Bool {
         guard let file, !isExternal(file) else { return false }
-        return file.lowercased().hasSuffix(".py") || file.lowercased().hasSuffix(".pyi")
+        return !isMarkdown(file) && !file.lowercased().hasSuffix(".ipynb")
+    }
+
+    func showWorkbench() {
+        guard canStudy, let file else { return }
+        let pane = focused
+        Task { _ = await editorCall(pane, "workbench", ["palette", file]) }
     }
 
     func quickNewFile() {
@@ -402,11 +408,12 @@ struct MoreMenu: View {
 
     private func menu(_ file: String?, external: Bool) -> some View {
         let bps = file.map { model.breakpoints[$0]?.count ?? 0 } ?? 0
-        let markdown = file.map(isMarkdown) ?? false
+        let python = file.map(usesPythonTools) ?? false
         return Menu {
             Section {
                 Button { model.quickNewFile() } label: { Label("新建文件", systemImage: "plus") }
                 if model.canStudy {
+                    Button { model.showWorkbench() } label: { Label("命令面板", systemImage: "command") }
                     Button { model.study("notes") } label: { Label("批注与心得", systemImage: "square.and.pencil") }
                     Button { model.study("history") } label: { Label("最近 30 分钟", systemImage: "clock.arrow.circlepath") }
                     Button { model.study("select") } label: { Label("全选代码", systemImage: "selection.pin.in.out") }
@@ -417,9 +424,9 @@ struct MoreMenu: View {
             Section {
                 Button { model.goTo("") } label: { Label("Go to…", systemImage: "list.bullet") }
                 Button { Task { _ = await model.goToDefinition() } } label: { Label("Jump to Definition", systemImage: "arrow.forward.to.line") }
-                    .disabled(external || markdown)
+                    .disabled(external || !python)
                 Button { Task { _ = await model.showInfo() } } label: { Label("Show Info", systemImage: "info.circle") }
-                    .disabled(external || markdown)
+                    .disabled(external || !python)
                 Button { model.showDocs() } label: { Label("Python Docs", systemImage: "book") }
             }
             Section {
@@ -428,7 +435,7 @@ struct MoreMenu: View {
                     Label("Find in \(file.map { displayName(dirname($0)) } ?? "Files")…", systemImage: "doc.text.magnifyingglass")
                 }
                 Button { Task { await model.format() } } label: { Label("Format Code", systemImage: "wand.and.stars") }
-                    .disabled(external || markdown || model.notebook?.view == "source")
+                    .disabled(external || !python || model.notebook?.view == "source")
                 Button { model.showProblems() } label: { Label("Show Problems", systemImage: "exclamationmark.triangle") }
                     .disabled(model.problems[min(model.focused, 1)].total == 0)
             }
@@ -451,7 +458,7 @@ struct MoreMenu: View {
                     }
                 }
             }
-            if let file, !external, !markdown {
+            if let file, !external, python {
                 Section {
                     pythonMenu(file)
                     if file.hasSuffix(".py") {

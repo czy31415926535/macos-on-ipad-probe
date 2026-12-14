@@ -8,6 +8,8 @@ import {
 } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";
 import { selectAll } from "@codemirror/commands";
+import { Workbench } from "./workbench";
+import { grammar, isPython, symbols } from "./languages";
 import { Study } from "./study";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import {
@@ -161,7 +163,7 @@ const cursorMove = (view: EditorView, dir: "left" | "right" | "up" | "down") => 
 
 /** A .ipynb shows as a notebook, or as its JSON (D44). */
 const isNotebookPath = (path: string | null): path is string => !!path && path.endsWith(".ipynb");
-type Mode = "python" | "notebook" | "json" | "markdown";
+type Mode = "poly" | "python" | "notebook" | "json" | "markdown";
 /** How a pane shows a file: a .ipynb as a notebook or its JSON, a Markdown file as a preview or its source. */
 type View = "notebook" | "preview" | "source";
 
@@ -246,6 +248,7 @@ interface Problem {
 export class PaneEditor {
   readonly view: EditorView;
   readonly study: Study;
+  readonly workbench: Workbench;
   private states = new Map<string, EditorState>();
   private readOnly = new Map<string, boolean>();
   path: string | null = null;
@@ -289,6 +292,7 @@ export class PaneEditor {
     }, highlight);
     this.view = new EditorView({ parent, state: this.makeState(null, "", false) });
     this.study = new Study(this.view, () => this.path, () => this.flush(), [theme, syntaxHighlighting(highlight)]);
+    this.workbench = new Workbench(this.view, this.states, this.study);
     new ResizeObserver(() => this.view.requestMeasure()).observe(parent);
     settings.subscribe(() => {
       this.view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(settings.getSnapshot().wrap, isMarkdownPath(this.path))) });
@@ -312,7 +316,7 @@ export class PaneEditor {
       if (!this.views.has(path)) this.views.set(path, worthPreviewing(text) ? "preview" : "source");
       return EditorState.create({ doc: text, extensions: this.extensions(readOnly, "markdown") });
     }
-    return EditorState.create({ doc: text, extensions: this.extensions(readOnly, isNotebookPath(path) ? "json" : "python") });
+    return EditorState.create({ doc: text, extensions: this.extensions(readOnly, isNotebookPath(path) ? "json" : !path || isPython(path) ? "python" : "poly") });
   }
 
   /** How the file shows (null: it has only one way). */
@@ -364,14 +368,14 @@ export class PaneEditor {
       if (data?.kind !== "ipynb") return null; // its JSON
       return { path: `${path}.py`, text: analysisSource(state), cells };
     }
-    if (isMarkdownPath(path)) return null;
+    if (!isPython(path)) return null;
     return { path, text: state.doc.toString(), cells: data?.cells.length ? cells : undefined };
   };
 
   private extensions(readOnly: boolean, mode: Mode, notebook?: ReturnType<typeof parseIpynb>): Extension[] {
     const definition = () => void editorEvent("definition");
     const info = () => void editorEvent("info");
-    const code = mode !== "json" && mode !== "markdown";
+    const code = mode === "python" || mode === "notebook";
     return [
       readOnlyCompartment.of(readOnlyExt(readOnly)),
       flashField,
@@ -392,7 +396,7 @@ export class PaneEditor {
       // A notebook has no line numbers (its lines are not the file's) and no breakpoints; Markdown no breakpoints.
       mode === "notebook"
         ? pausedCompartment.of([])
-        : mode === "markdown"
+        : !code
         ? [pausedCompartment.of([]), lineNumbers(), highlightActiveLineGutter()]
         : [
             debugExtensions((line, rect) => {
@@ -420,13 +424,13 @@ export class PaneEditor {
       mode === "markdown" ? markdownSupport : [],
       mode === "python" ? notebookExtensions("py", this.hooks) : mode === "notebook" ? notebookExtensions("ipynb", this.hooks, notebook) : [],
       wrapCompartment.of(wrapping(settings.getSnapshot().wrap, mode === "markdown")),
-      indentUnit.of("    "),
-      EditorState.tabSize.of(4),
+      mode === "poly" ? grammar.of([]) : [indentUnit.of("    "), EditorState.tabSize.of(4)],
       syntaxHighlighting(highlight),
       theme,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
       EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "Code editor" }),
       EditorView.updateListener.of((u) => {
+        if (u.docChanged) this.workbench.changed();
         if (u.docChanged) this.study.changed(u, u.transactions.some(tr => !!tr.annotation(remote)));
         if (u.docChanged && !u.transactions.some((tr) => tr.annotation(remote))) this.localChange(u);
         // A preview follows edits from elsewhere (the other pane, the agent, a program).
@@ -437,6 +441,7 @@ export class PaneEditor {
           if (!fromKernel || this.runOwners.has(this.path)) this.saveLater(u.state);
         }
         if (u.selectionSet || u.docChanged) {
+          this.workbench.positionChanged();
           const line = u.state.doc.lineAt(u.state.selection.main.head).number;
           if (line !== this.cursorLineSent) {
             this.cursorLineSent = line;
@@ -677,6 +682,7 @@ export class PaneEditor {
     this.path = path;
     if (path === null) {
       view.setState(this.makeState(null, "", false));
+      this.workbench.open(null);
       this.syncPreview();
       this.updated();
       this.reportNotebook();
@@ -684,6 +690,7 @@ export class PaneEditor {
     }
     this.readOnly.set(path, readOnly);
     view.setState(this.states.get(path) ?? this.makeState(path, text, readOnly));
+    this.workbench.open(path);
     this.syncPreview();
     view.dispatch({ effects: [setBreakpointsEffect.of(this.breakpoints), pausedCompartment.reconfigure(this.pausedExt())] });
     this.reportNotebook();
@@ -853,11 +860,16 @@ export class PaneEditor {
   renamePath(from: string, to: string) {
     this.study.move(from, to);
     const moved = (p: string) => (p === from || p.startsWith(from + "/") ? to + p.slice(from.length) : null);
+    const family = (p: string) => isPython(p) ? "py" : isMarkdownPath(p) ? "md" : isNotebookPath(p) ? "nb" : "other";
+    for (const [p, ro] of [...this.readOnly]) {
+      const next = moved(p);
+      if (next) { this.readOnly.delete(p); this.readOnly.set(next, ro); }
+    }
     for (const [p, st] of [...this.states]) {
       const next = moved(p);
       if (next) {
         this.states.delete(p);
-        this.states.set(next, st);
+        this.states.set(next, family(p) === family(next) ? st : this.makeState(next, fileText(st), st.readOnly));
       }
     }
     for (const [p, v] of [...this.views]) {
@@ -876,7 +888,17 @@ export class PaneEditor {
     }
     this.preview.rename(from, to);
     const current = this.path && moved(this.path);
-    if (current) this.path = current;
+    if (current && this.path) {
+      const reset = family(current) !== family(this.path);
+      this.path = current;
+      if (reset) {
+        const state = this.view.state;
+        this.view.setState(this.makeState(current, fileText(state), state.readOnly));
+        this.syncPreview();
+        this.reportNotebook();
+      }
+      this.workbench.open(current);
+    }
   }
 
   forget(path: string) {
@@ -914,7 +936,7 @@ export class PaneEditor {
   }
 
   async format(): Promise<boolean> {
-    if (isMarkdownPath(this.path)) return false;
+    if (!isPython(this.path) && !isNotebookPath(this.path)) return false;
     const data = notebookOf(this.view.state);
     if (data?.kind === "ipynb") return formatRanges(this.view, data.cells.filter((c) => c.info.type === "code").map((c) => ({ from: c.from, to: c.to })));
     return formatDocument(this.view);
@@ -924,7 +946,7 @@ export class PaneEditor {
     if (isMarkdownPath(this.path)) return { symbols: markdownOutline(this.view.state), lines: this.view.state.doc.lines };
     let state = this.view.state;
     if (notebookOf(state)?.kind === "ipynb") state = EditorState.create({ doc: analysisSource(state), extensions: python() });
-    return { symbols: outline(state), lines: state.doc.lines };
+    return { symbols: isPython(this.path) || isNotebookPath(this.path) ? outline(state) : symbols(state), lines: state.doc.lines };
   }
 
   problems() {

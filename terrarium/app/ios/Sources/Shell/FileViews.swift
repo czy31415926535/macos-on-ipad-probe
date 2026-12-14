@@ -100,7 +100,7 @@ struct NewFileView: View {
                         }
                     }
                 } footer: {
-                    Text("In \(displayName(dir)).")
+                    Text("可直接输入完整文件名，如 main.kt 或 index.html。位置：\(displayName(dir))")
                 }
                 if createError {
                     Text("无法创建文件。请检查名称、同名文件或文件夹权限。").foregroundStyle(.red)

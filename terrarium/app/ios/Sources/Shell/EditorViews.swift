@@ -391,7 +391,7 @@ private struct EditorChrome: ViewModifier {
                         } else {
                             // The bar is tall: the code's lookups and Settings
                             // get their own buttons (they stay in ⋯ too).
-                            let code = file.map { !isExternal($0) && !isMarkdown($0) } ?? false
+                            let code = file.map { !isExternal($0) && usesPythonTools($0) } ?? false
                             Button { Task { _ = await model.goToDefinition() } } label: { Image(systemName: "arrow.forward.to.line") }
                                 .accessibilityLabel("Jump to Definition")
                                 .disabled(!code)
@@ -494,7 +494,7 @@ struct RunButton: View {
             let disabled = file == nil || s.running || file.map(isExternal) == true
             styled(Button { Task { await model.run() } } label: { symbol("play.fill", disabled ? .secondary : .accentColor) }, .accentColor)
                 .disabled(disabled)
-                .accessibilityLabel("Run")
+                .accessibilityLabel(file.map(usesPythonTools) == false ? "运行、预览或选择工具" : "Run")
         }
     }
 

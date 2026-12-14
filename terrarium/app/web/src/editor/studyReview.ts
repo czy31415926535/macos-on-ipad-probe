@@ -1,4 +1,5 @@
-import { python } from "@codemirror/lang-python";
+import { language } from "@codemirror/language";
+import { commentStyle } from "./languages";
 import { Compartment, EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, lineNumbers, WidgetType } from "@codemirror/view";
 import { Anchors, blockAt, selection, spanName, type Note, type Span } from "./studyAnchors";
@@ -48,6 +49,7 @@ export class Review {
 
   constructor(path: string, source: EditorView, style: Extension, draft: Draft | undefined, done: () => void) {
     this.path = path;
+    this.inlineButton.textContent = commentStyle(source.state)[0] + " 行内";
     this.initial = selection(source.state);
     this.clicked = source.state.doc.lineAt(source.state.selection.main.head).number;
     this.anchors = new Anchors(source.state.doc);
@@ -82,8 +84,8 @@ export class Review {
     this.root.addEventListener("pointerdown", () => document.querySelector(".study-toast")?.remove());
     document.body.append(this.root);
     this.code = new EditorView({ parent: code, state: EditorState.create({ doc: source.state.doc, extensions: [
-      EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, lineNumbers(), python(),
-      EditorState.tabSize.of(4), style, this.decorations.of([]), EditorView.contentAttributes.of({ "aria-label": "批注代码预览" }),
+      EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, lineNumbers(), source.state.facet(language) ?? [],
+      EditorState.tabSize.of(source.state.tabSize), style, this.decorations.of([]), EditorView.contentAttributes.of({ "aria-label": "批注代码预览" }),
       EditorView.domEventHandlers({ click: (e, view) => {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos == null) return false;
@@ -275,7 +277,8 @@ export class Review {
       if (this.inline && (hit || !note.anchor)) {
         const indent = hit ? line.text.match(/^\s*/)![0] : "";
         const body = (hit ? "" : "全文心得 · ") + note.text;
-        const text = body.split(/\r?\n/).map(s => indent + "# " + s).join("\n");
+        const [prefix, suffix] = commentStyle(this.code.state);
+        const text = body.split(/\r?\n/).map(s => indent + prefix + " " + s + suffix).join("\n");
         const widget = new Comment(text, () => this.pick(note));
         marks.push(Decoration.widget({ widget, block: true, side: -1 }).range(line.from));
       }

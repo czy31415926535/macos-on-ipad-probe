@@ -124,6 +124,10 @@ enum Route: Hashable {
     case trash
 }
 
+func usesPythonTools(_ path: String) -> Bool {
+    path.hasSuffix(".ipynb") || ["py", "pyi", "pyw"].contains((path as NSString).pathExtension.lowercased())
+}
+
 func isExternal(_ path: String) -> Bool { path.hasPrefix("ext:") }
 func dirname(_ path: String) -> String { path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : "" }
 func basename(_ path: String) -> String { path.split(separator: "/").last.map(String.init) ?? path }
@@ -1098,18 +1102,33 @@ final class AppModel {
         guard let file, !isExternal(file), !isMarkdown(file) else { return }
         // A notebook runs all its cells, in its kernel (D44).
         if file.hasSuffix(".ipynb") { return notebookCommand("runAll") }
+        let pane = focused
+        if !usesPythonTools(file) {
+            haptic()
+            await saveAll()
+            guard focused == pane, self.file == file else { return }
+            _ = await editorCall(pane, "workbench", ["run", file])
+            return
+        }
         let arguments = scriptArguments[file] ?? []
         haptic()
         await saveAll()
-        var code = await editorCall(focused, "text") as? String
+        guard focused == pane, self.file == file else { return }
+        var code = await editorCall(pane, "text") as? String
         if code == nil { code = try? await readText(file) }
-        await editorCall(focused, "blur")
+        guard focused == pane, self.file == file else { return }
+        await editorCall(pane, "blur")
         if wide { showHalfForRun(code: code ?? "") }
         await command("runFile", ["path": file, "code": code ?? "", "argv": arguments])
     }
 
     func stop() {
         haptic()
+        if !session.running, let file, !usesPythonTools(file) {
+            let pane = focused
+            Task { _ = await editorCall(pane, "workbench", ["stop", file]) }
+            return
+        }
         Task { _ = await command("stop") }
     }
 
@@ -1214,7 +1233,7 @@ final class AppModel {
     // MARK: code intelligence
 
     func format() async {
-        guard let file, !isExternal(file) else { return }
+        guard let file, !isExternal(file), usesPythonTools(file) else { return }
         do {
             let changed = try await editors[focused].call("format", [])
             showToast((changed as? Bool) == true ? "Formatted" : "Already formatted")
@@ -1241,7 +1260,7 @@ final class AppModel {
     }
 
     func goToDefinition() async -> Any? {
-        guard let c = await cursor(), !isMarkdown(c.path) else { return ["skipped": true] }
+        guard let c = await cursor(), usesPythonTools(c.path) else { return ["skipped": true] }
         if isExternal(c.path) {
             showToast("Not available in library files")
             return nil
@@ -1265,7 +1284,7 @@ final class AppModel {
     }
 
     func showInfo() async -> String? {
-        guard let c = await cursor(), !isExternal(c.path), !isMarkdown(c.path) else { return nil }
+        guard let c = await cursor(), !isExternal(c.path), usesPythonTools(c.path) else { return nil }
         let pop = EditorPopover(pane: focused, rect: c.rect ?? CGRect(x: 40, y: 80, width: 1, height: 1), kind: .info(nil))
         popover = pop
         let markdown = (try? await analysis("hover", [c.analysisPath, c.text, c.line, c.column])) as? String ?? ""

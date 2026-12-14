@@ -37,7 +37,7 @@ PLATFORMS=iphoneos bash scripts/build-git.sh
 if ! xcodebuild -project ios/Terrarium.xcodeproj -scheme Terrarium -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath "$base/derived" \
     CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= PRODUCT_BUNDLE_IDENTIFIER=com.ipadworkbench.terrarium \
-    INFOPLIST_KEY_CFBundleDisplayName='Terrarium Homework' CURRENT_PROJECT_VERSION=20261214.1 \
+    INFOPLIST_KEY_CFBundleDisplayName='Terrarium Homework' MARKETING_VERSION=3.0.0 CURRENT_PROJECT_VERSION=20261214.3 \
     build > "$out/xcodebuild.log" 2>&1; then
   grep -E 'error:|warning:' "$out/xcodebuild.log" | tail -25 || true
   tail -8 "$out/xcodebuild.log"
@@ -52,7 +52,7 @@ plutil -lint "$app/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = com.ipadworkbench.terrarium
 test "$(plutil -extract UIDeviceFamily.1 raw -o - "$app/Info.plist")" = 2
 test "$(lipo -archs "$app/Terrarium")" = arm64
-for f in PrivacyInfo.xcprivacy web/licenses.json web/runtimes.json web/engine.html; do
+for f in PrivacyInfo.xcprivacy web/licenses.json web/runtimes.json web/engine.html web/editor.html; do
   test -s "$app/$f" || { echo "Missing app resource: $f" >&2; exit 1; }
 done
 strings "$app/Terrarium" > "$base/strings.txt"

@@ -3,6 +3,7 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { call } from "../host";
 import { takeFocus } from "./focus";
+import { isCodeFile as eligible } from "./languages";
 import { Review, type Draft } from "./studyReview";
 import "./study.css";
 
@@ -48,7 +49,7 @@ export function ask(title: string, hint: string, verb: string, done: () => void)
 }
 
 type Version = [string, number, string];
-const eligible = (path: string | null): path is string => !!path && !path.startsWith("ext:") && /\.pyi?$/i.test(path);
+
 const ttl = 30 * 60 * 1000;
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 8);
 

@@ -91,7 +91,7 @@ extension AppModel {
     static func isPreviewable(_ name: String) -> Bool {
         let ext = (name as NSString).pathExtension.lowercased()
         return ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff", "pdf", "mp3", "m4a", "wav", "aif", "aiff",
-                "caf", "mp4", "mov", "m4v", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key", "rtf", "usdz", "zip"].contains(ext)
+                "caf", "mp4", "mov", "m4v", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key", "rtf", "usdz", "zip", "wasm", "exe", "dylib", "so", "o", "class", "jar", "db", "sqlite", "sqlite3"].contains(ext)
     }
 
     /// A URL other apps can read: the file itself, or a copy of one in a linked folder.
@@ -163,6 +163,18 @@ extension AppModel {
                 main()
 
             """),
+        FileTemplate(id: "lang-js", title: "JavaScript", subtitle: "QuickJS · 本机运行", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "js", content: "const scores = [82, 91, 97];\nconsole.log(scores.reduce((a, b) => a + b) / scores.length);\n"),
+        FileTemplate(id: "lang-ts", title: "TypeScript", subtitle: "去类型后本机运行", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "ts", content: "function square(x: number): number {\n  return x * x;\n}\nconsole.log(square(7));\n"),
+        FileTemplate(id: "lang-cpp", title: "C++", subtitle: "JSCPP · 教学子集与单步调试", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "cpp", content: "#include <iostream>\nusing namespace std;\nint main() {\n    int total = 0;\n    for (int i = 1; i <= 5; ++i) {\n        total += i;\n    }\n    cout << total << endl;\n    return 0;\n}\n"),
+        FileTemplate(id: "lang-c", title: "C", subtitle: "JSCPP · 教学子集与单步调试", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "c", content: "#include <stdio.h>\nint main() {\n    int n = 7;\n    printf(\"%d\\n\", n * n);\n    return 0;\n}\n"),
+        FileTemplate(id: "lang-sql", title: "SQL", subtitle: "SQLite · 每次运行创建独立临时库", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "sql", content: "CREATE TABLE scores (name TEXT, score INTEGER);\nINSERT INTO scores VALUES ('Ada', 88), ('Lin', 93);\nSELECT * FROM scores ORDER BY score DESC;\n"),
+        FileTemplate(id: "lang-lua", title: "Lua", subtitle: "Lua 基础库 · 本机运行", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "lua", content: "local total = 0\nfor i = 1, 5 do\n    total = total + i\nend\nprint(total)\n"),
+        FileTemplate(id: "lang-html", title: "HTML", subtitle: "实时预览 · 内联 CSS，无脚本", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "html", content: "<!doctype html>\n<html>\n<head>\n  <style>\n    body { color: #166858; background: #e4f4ef; }\n    main { padding: 2rem; }\n  </style>\n</head>\n<body>\n  <main><h1>Terrarium</h1><p>Hello, iPad!</p></main>\n</body>\n</html>\n"),
+        FileTemplate(id: "lang-css", title: "CSS", subtitle: "实时预览 · 内置样例页", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "css", content: "body { background: #eaf0ff; color: #203b66; }\nmain { padding: 1rem; }\nbutton { border: 0; padding: 1rem; border-radius: 1rem; background: #86e5cf; }\n"),
+        FileTemplate(id: "lang-java", title: "Java", subtitle: "编辑 · 可连接自己的运行服务", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "java", content: "class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, Java!\");\n    }\n}\n"),
+        FileTemplate(id: "lang-rs", title: "Rust", subtitle: "编辑 · 可连接自己的运行服务", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "rs", content: "fn main() {\n    println!(\"Hello, Rust!\");\n}\n"),
+        FileTemplate(id: "lang-go", title: "Go", subtitle: "编辑 · 可连接自己的运行服务", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "go", content: "package main\n\nimport \"fmt\"\n\nfunc main() {\n    fmt.Println(\"Hello, Go!\")\n}\n"),
+        FileTemplate(id: "lang-swift", title: "Swift", subtitle: "编辑 · 可连接自己的运行服务", icon: "chevron.left.forwardslash.chevron.right", fileExtension: "swift", content: "print(\"Hello, Swift!\")\n"),
         FileTemplate(id: "ui", title: "App", subtitle: "A native app with the ui module", icon: "iphone", fileExtension: "py", content: """
             # A small app: tap × to close it.
             import ui

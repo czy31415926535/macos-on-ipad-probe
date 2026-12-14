@@ -323,6 +323,7 @@ private struct ShortcutButtons: View {
             Button("Run") { Task { await model.run() } }.keyboardShortcut("r", modifiers: .command)
             Button("新建文件") { model.quickNewFile() }.keyboardShortcut("n", modifiers: .command)
             if model.canStudy {
+                Button("命令面板") { model.showWorkbench() }.keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("批注与心得") { model.study("notes") }.keyboardShortcut("m", modifiers: [.command, .shift])
                 Button("最近 30 分钟") { model.study("history") }.keyboardShortcut("h", modifiers: [.command, .control])
                 Button("清空代码…") { model.study("clear") }.keyboardShortcut("k", modifiers: [.command, .option, .shift])

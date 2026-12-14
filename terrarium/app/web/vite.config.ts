@@ -186,12 +186,51 @@ function licenses(emit: boolean): Plugin {
   };
 }
 
+// Remove JSCPP's host system() implementation and decode escape sequences
+// without evaluating JS. The exact dependency is locked; fail on API drift.
+function teachingCpp(): Plugin {
+  return {
+    name: "terrarium-cpp",
+    enforce: "pre",
+    resolveId(id, importer) {
+      if (id === "stream" && importer?.replaceAll("\\", "/").includes("/printf/lib/"))
+        return join(import.meta.dirname, "src/editor/runners/stream.ts");
+    },
+    transform(code, id) {
+      const file = id.replaceAll("\\", "/").split("?")[0];
+      if (!file.includes("/JSCPP/lib/") || !file.endsWith(".js")) return;
+      if (file.endsWith("/includes/cstdlib.js")) {
+        const start = code.indexOf("const _system =");
+        const end = code.indexOf('rt.scope[0].variables["NULL"]', start);
+        if (start < 0 || end < 0) this.error("Unexpected JSCPP cstdlib");
+        code = code.slice(0, start) + code.slice(end);
+      }
+      if (/\/(prep)?ast\.js$/.test(file)) {
+        // Only PEG's validated single-character escape productions.
+        code = code.replace(/\beval\(/g, "decodeEscape(") + String.raw`
+function decodeEscape(literal) {
+  const body = literal.slice(2, -1);
+  if (/^[0-7]{1,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));
+  if (/^[xuU][0-9a-fA-F]+$/.test(body)) return String.fromCodePoint(parseInt(body.slice(1), 16));
+  if (body === "a") return "\x07";
+  if (body === "v") return "\v";
+  if (body === "?" || body === "'") return body;
+  return JSON.parse(literal);
+}
+`;
+      }
+      if (/\beval\s*\(/.test(code)) this.error("Unexpected host evaluation in JSCPP");
+      return code;
+    },
+  };
+}
+
 const PI_AI = join(import.meta.dirname, "node_modules/@earendil-works/pi-ai/dist");
 
 export default defineConfig({
   plugins: [hostShim(), licenses(true)],
   // Worker bundles are built before the pages' bundle is written: their packages are in licenses.json too.
-  worker: { plugins: () => [licenses(false)] },
+  worker: { plugins: () => [teachingCpp(), licenses(false)] },
   base: "/",
   resolve: {
     alias: [
