@@ -229,6 +229,13 @@ struct TabStrip: View {
                 // Clear of an iPad window's controls at the top left (windowed apps).
                 SidebarToggle().padding(.leading, 6).containerCornerOffset(.leading, sizeToFit: true)
             }
+            if pane == model.firstPane && !model.verticalBar {
+                Button { model.quickNewFile() } label: {
+                    Image(systemName: "plus").frame(width: 36, height: 36)
+                }
+                .help("新建文件  ⌘N")
+                .accessibilityLabel("新建文件")
+            }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {

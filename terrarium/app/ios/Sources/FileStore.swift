@@ -147,6 +147,15 @@ struct FileStore: Sendable {
         try coordinate(url, linked: linked, writing: .forReplacing) { try bytes.write(to: $0, options: .atomic) }
     }
 
+    // Creation must not silently turn into replacement if another pane or
+    // iCloud creates a file between the availability check and the write.
+    func createText(_ path: String, text: String) throws {
+        let (url, linked) = try locate(path)
+        try coordinate(url, linked: linked, writing: []) {
+            try Data(text.utf8).write(to: $0, options: .withoutOverwriting)
+        }
+    }
+
     func mkdir(_ path: String) throws {
         let (url, linked) = try locate(path)
         try coordinate(url, linked: linked, writing: []) {

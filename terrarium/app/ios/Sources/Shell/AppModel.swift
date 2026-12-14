@@ -139,6 +139,7 @@ func tabLabel(_ path: String) -> String { basename(path.replacingOccurrences(of:
 final class AppModel {
     // services
     @ObservationIgnored let host: WebHost
+    @ObservationIgnored let studyStore = StudyStore()
     @ObservationIgnored private(set) var engine: PageController!
     @ObservationIgnored private(set) var editors: [PageController] = []
     @ObservationIgnored var engineView: WKWebView { engine.webView }
@@ -495,6 +496,16 @@ final class AppModel {
             reply(nil, nil)
         case (.engine, "test.link"), (.engine, "test.ui"), (.engine, "test.type"), (.engine, "test.turtle"), (.engine, "test.keybar"), (.engine, "test.hideKeyboard"), (.engine, "test.editorKeyboard"), (.engine, "app"):
             SelfTest.handle(self, op, value, reply)
+        case (.editor, "study"):
+            let args = value.compactMapValues { $0 as? String }
+            guard let action = args["action"],
+                  ["snapshot", "read", "history", "notes", "save", "remove", "prune"].contains(action),
+                  let path = args["path"], !isExternal(path),
+                  action == "prune" || panes.contains(where: { $0.tabs.contains(path) }) else {
+                reply(nil, "inactive study file")
+                return
+            }
+            studyStore.request(args, reply: reply)
         case (.editor(let pane), "editor.event"):
             editorEvent(pane, value)
             reply(nil, nil)
@@ -964,6 +975,9 @@ final class AppModel {
             movedArguments[moved(path)] = arguments
         }
         saveScriptArguments(movedArguments)
+        studyStore.request(["action": "rename", "path": from, "to": to]) { [weak self] _, error in
+            if error != nil { self?.showToast("批注和历史未能迁移") }
+        }
         for i in editors.indices { Task { _ = await editorCall(i, "renamePath", [from, to]) } }
         panes = panes.map { Pane(tabs: $0.tabs.map(moved), active: $0.active.map(moved)) }
         updateFavorites(renamed: from, to: to)
@@ -979,7 +993,15 @@ final class AppModel {
         let next = breakpoints.filter { !gone($0.key) }
         if next.count != breakpoints.count { commitBreakpoints(next) }
         saveScriptArguments(scriptArguments.filter { !gone($0.key) })
-        for i in editors.indices { Task { _ = await editorCall(i, "forget", [path]) } }
+        studyStore.request(["action": "forgetFile", "path": path]) { [weak self] _, error in
+            if error != nil { self?.showToast("批注和历史未能移除") }
+        }
+        for i in editors.indices {
+            Task {
+                _ = await editorCall(i, "forgetStudy", [path])
+                _ = await editorCall(i, "forget", [path])
+            }
+        }
         var next2 = panes.map { pane -> Pane in
             var p = pane
             let wasActive = p.active.map(gone) ?? false

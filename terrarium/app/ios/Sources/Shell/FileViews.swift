@@ -79,6 +79,8 @@ struct NewFileView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = "untitled"
+    @State private var creating = false
+    @State private var createError = false
     @State private var template = AppModel.builtinTemplates[0]
     @State private var custom: [FileTemplate] = []
     @FocusState private var naming: Bool
@@ -100,6 +102,9 @@ struct NewFileView: View {
                 } footer: {
                     Text("In \(displayName(dir)).")
                 }
+                if createError {
+                    Text("无法创建文件。请检查名称、同名文件或文件夹权限。").foregroundStyle(.red)
+                }
                 Section("Template") {
                     ForEach(AppModel.builtinTemplates) { option($0) }
                 }
@@ -115,10 +120,20 @@ struct NewFileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Create", action: create).fontWeight(.semibold).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Create", action: create).fontWeight(.semibold).disabled(creating || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
         .task {
+            let suggestion = try? await model.host.onFileQueue { [dir] files in
+                var candidate = "untitled"
+                var number = 1
+                while number < 100, try files.exists(joinPath(dir, candidate + ".py")) {
+                    number += 1
+                    candidate = "untitled \(number)"
+                }
+                return candidate
+            }
+            if name == "untitled", let suggestion { name = suggestion }
             custom = await model.userTemplates()
             naming = true
         }
@@ -140,9 +155,15 @@ struct NewFileView: View {
     }
 
     private func create() {
+        guard !creating else { return }
+        creating = true
         let (dir, name, template) = (dir, name, template)
         Task {
-            guard let path = await model.newFile(in: dir, name: name, template: template) else { return }
+            defer { creating = false }
+            guard let path = await model.newFile(in: dir, name: name, template: template) else {
+                createError = true
+                return
+            }
             dismiss()
             await model.openFile(path)
         }

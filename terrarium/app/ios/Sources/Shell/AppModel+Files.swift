@@ -302,7 +302,7 @@ extension AppModel {
             return nil
         }
         do {
-            try await host.onFileQueue { try $0.write(path, data: template.content, encoding: "utf8") }
+            try await host.onFileQueue { try $0.createText(path, text: template.content) }
         } catch {
             showToast("Could not create the file: \(error)")
             return nil

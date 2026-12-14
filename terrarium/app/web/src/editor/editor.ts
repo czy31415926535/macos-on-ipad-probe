@@ -7,6 +7,8 @@ import {
   defaultKeymap, deleteCharBackward, history, historyKeymap, indentLess, indentMore, indentWithTab, redo, toggleComment, undo,
 } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";
+import { selectAll } from "@codemirror/commands";
+import { Study } from "./study";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import {
   bracketMatching, ensureSyntaxTree, HighlightStyle, indentOnInput, indentUnit, Language, LanguageSupport, syntaxHighlighting,
@@ -243,6 +245,7 @@ interface Problem {
 
 export class PaneEditor {
   readonly view: EditorView;
+  readonly study: Study;
   private states = new Map<string, EditorState>();
   private readOnly = new Map<string, boolean>();
   path: string | null = null;
@@ -285,6 +288,7 @@ export class PaneEditor {
       openPath: (path, fragment) => void editorEvent("openLink", { from: this.path, path, fragment }),
     }, highlight);
     this.view = new EditorView({ parent, state: this.makeState(null, "", false) });
+    this.study = new Study(this.view, () => this.path, () => this.flush(), [theme, syntaxHighlighting(highlight)]);
     new ResizeObserver(() => this.view.requestMeasure()).observe(parent);
     settings.subscribe(() => {
       this.view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(settings.getSnapshot().wrap, isMarkdownPath(this.path))) });
@@ -399,6 +403,8 @@ export class PaneEditor {
           ],
       highlightSpecialChars(),
       history(),
+      // CM scope only: in a note, search field or console, Select All stays native.
+      Prec.highest(keymap.of(["Ctrl-a", "Meta-a"].map(key => ({ key, run: selectAll })))),
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
@@ -421,6 +427,7 @@ export class PaneEditor {
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
       EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "Code editor" }),
       EditorView.updateListener.of((u) => {
+        if (u.docChanged) this.study.changed(u, u.transactions.some(tr => !!tr.annotation(remote)));
         if (u.docChanged && !u.transactions.some((tr) => tr.annotation(remote))) this.localChange(u);
         // A preview follows edits from elsewhere (the other pane, the agent, a program).
         if (u.docChanged && this.previewing()) this.preview.update(u.state.doc.toString());
@@ -664,6 +671,7 @@ export class PaneEditor {
   open(path: string | null, text: string, readOnly: boolean) {
     const view = this.view;
     if (this.path === path) return;
+    this.study.switchFile();
     this.flush();
     if (this.path) this.states.set(this.path, view.state);
     this.path = path;
@@ -843,6 +851,7 @@ export class PaneEditor {
   }
 
   renamePath(from: string, to: string) {
+    this.study.move(from, to);
     const moved = (p: string) => (p === from || p.startsWith(from + "/") ? to + p.slice(from.length) : null);
     for (const [p, st] of [...this.states]) {
       const next = moved(p);
@@ -871,6 +880,7 @@ export class PaneEditor {
   }
 
   forget(path: string) {
+    if (path === this.path) this.study.switchFile();
     for (const p of [...this.states.keys()]) if (p === path || p.startsWith(path + "/")) this.states.delete(p);
     for (const p of [...this.views.keys()]) if (p === path || p.startsWith(path + "/")) this.views.delete(p);
     if (path !== this.path) this.preview.forget(path);

@@ -321,6 +321,13 @@ private struct ShortcutButtons: View {
         let stepping = debug != nil && debug?.postMortem == false
         VStack {
             Button("Run") { Task { await model.run() } }.keyboardShortcut("r", modifiers: .command)
+            Button("新建文件") { model.quickNewFile() }.keyboardShortcut("n", modifiers: .command)
+            if model.canStudy {
+                Button("批注与心得") { model.study("notes") }.keyboardShortcut("m", modifiers: [.command, .shift])
+                Button("最近 30 分钟") { model.study("history") }.keyboardShortcut("h", modifiers: [.command, .control])
+                Button("清空代码…") { model.study("clear") }.keyboardShortcut("k", modifiers: [.command, .option, .shift])
+                    .disabled(model.session.debug != nil)
+            }
             Button("Stop") { model.stop() }.keyboardShortcut(".", modifiers: .command)
             Button("Show Preview or Source") { model.toggleMarkdownView() }.keyboardShortcut("v", modifiers: [.command, .shift])
             Button("Go to Line") { model.goTo(":") }.keyboardShortcut("l", modifiers: .command)

@@ -31,6 +31,22 @@ enum NavigatorPane: String, CaseIterable, Identifiable {
 }
 
 extension AppModel {
+    var canStudy: Bool {
+        guard let file, !isExternal(file) else { return false }
+        return file.lowercased().hasSuffix(".py") || file.lowercased().hasSuffix(".pyi")
+    }
+
+    func quickNewFile() {
+        let folder = file.flatMap { isExternal($0) ? nil : dirname($0) } ?? currentDir
+        activeSheet = .newFile(folder)
+    }
+
+    func study(_ action: String) {
+        guard canStudy, let file else { return }
+        let pane = focused
+        Task { _ = await editorCall(pane, "study", [action, file]) }
+    }
+
     /// The sidebar on one of its panes (wide), else the matching sheet.
     func showNavigator(_ pane: NavigatorPane) {
         navigator = pane
@@ -283,6 +299,13 @@ struct WorkspaceActions: View {
             // Raised into the top inset (an open iPhone Duo): a bit higher
             // still, next to the vertical bar's clock, clear of the corners.
             HalfPicker().offset(y: lift > 0 ? -4 : 0)
+            if model.canStudy {
+                Button { model.study("notes") } label: {
+                    Image(systemName: "square.and.pencil").frame(width: 34, height: 34)
+                }
+                .accessibilityLabel("批注与心得")
+                .help("批注与心得  ⇧⌘M")
+            }
             if !model.verticalBar {
                 if let debug = s.debug { DebugBar(debug: debug) }
                 if s.status == "running", s.debug == nil { PauseButton() }
@@ -381,6 +404,16 @@ struct MoreMenu: View {
         let bps = file.map { model.breakpoints[$0]?.count ?? 0 } ?? 0
         let markdown = file.map(isMarkdown) ?? false
         return Menu {
+            Section {
+                Button { model.quickNewFile() } label: { Label("新建文件", systemImage: "plus") }
+                if model.canStudy {
+                    Button { model.study("notes") } label: { Label("批注与心得", systemImage: "square.and.pencil") }
+                    Button { model.study("history") } label: { Label("最近 30 分钟", systemImage: "clock.arrow.circlepath") }
+                    Button { model.study("select") } label: { Label("全选代码", systemImage: "selection.pin.in.out") }
+                    Button(role: .destructive) { model.study("clear") } label: { Label("清空代码…", systemImage: "eraser") }
+                        .disabled(model.session.debug != nil)
+                }
+            }
             Section {
                 Button { model.goTo("") } label: { Label("Go to…", systemImage: "list.bullet") }
                 Button { Task { _ = await model.goToDefinition() } } label: { Label("Jump to Definition", systemImage: "arrow.forward.to.line") }

@@ -31,6 +31,8 @@ const api: Api = {
   revealRange: (from: number, to: number, fraction?: number) => editor.revealRange(from, to, fraction),
   insert: (text: string, offset?: number) => editor.insert(text, offset),
   command: (name) => editor.command(name),
+  study: (action: string, path: string) => editor.study.command(action, path),
+  forgetStudy: (path: string) => editor.study.move(path),
   key: (action: string) => editor.key(action),
   applyRemote: (path: string, changes: string, notebook?: boolean) => editor.applyRemote(path, changes, !!notebook),
   // notebooks (D44)
