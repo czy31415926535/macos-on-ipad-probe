@@ -158,13 +158,10 @@ struct EditorPaneView: View {
     var body: some View {
         let empty = !model.panes.indices.contains(pane) || model.panes[pane].active == nil
         ZStack {
+            // Let SwiftUI size the editor to the usable area. Sending the
+            // keyboard inset to the page as well lifts the status bar twice.
+            // Only the background below extends under the home indicator.
             WebViewHost(webView: model.editors[pane].webView)
-                // Wide, the text scrolls under the home indicator (D61); the page
-                // keeps its end above it. (On iPhone the console panel is there.)
-                .ignoresSafeArea(.container, edges: model.wide ? .bottom : [])
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
-                    Task { _ = await model.editorCall(pane, "setInsets", [model.wide ? inset : 0]) }
-                }
             if empty { EmptyEditor() }
         }
         // The page is transparent: while it resizes (the keyboard comes up) the
@@ -219,102 +216,172 @@ struct TabStrip: View {
     let pane: Int
     @Environment(AppModel.self) private var model
 
+    // Never derive a tab's width from the file count or the current title.
+    private let tabWidth: CGFloat = 184
+    private let tabHeight: CGFloat = 40
+    private var rowHeight: CGFloat { model.wide && !model.verticalBar ? TopRowMetrics.height : 40 }
+    private var leading: Bool { pane == model.firstPane && !model.verticalBar }
+    private var trailing: Bool { model.wide && pane == model.lastPane }
+
     var body: some View {
         let p = model.panes.indices.contains(pane) ? model.panes[pane] : Pane()
-        // The wide layouts' top row (D61): it starts with the files toggle and
-        // ends at the workspace's corner with its actions.
-        let row = model.wide && !model.verticalBar
-        HStack(spacing: 0) {
-            if row && pane == model.firstPane {
-                // Clear of an iPad window's controls at the top left (windowed apps).
-                SidebarToggle().padding(.leading, 6).containerCornerOffset(.leading, sizeToFit: true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                leadingControls
+                // Measure against ONE usable target, not the total content width.
+                let minimum: CGFloat = p.tabs.isEmpty ? 0 : tabWidth + 16
+                rail(p).frame(minWidth: minimum, idealWidth: minimum, maxWidth: .infinity)
+                trailingControls
             }
-            if pane == model.firstPane && !model.verticalBar {
-                Button { model.quickNewFile() } label: {
-                    Image(systemName: "plus").frame(width: 36, height: 36)
-                }
-                .help("新建文件  ⌘N")
-                .accessibilityLabel("新建文件")
-            }
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(p.tabs, id: \.self) { path in
-                            tab(path, active: path == p.active).id(path)
+            .frame(height: rowHeight)
+            // In a small split or with the debugger visible, give tabs their
+            // own row instead of squeezing targets underneath the controls.
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    leadingControls
+                    if trailing {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            trailingControls
                         }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                        .defaultScrollAnchor(.trailing)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .clipped()
+                        .contentShape(Rectangle())
+                    } else { Spacer(minLength: 0) }
                 }
-                .onChange(of: p.active) { _, active in withAnimation { proxy.scrollTo(active) } }
-                .onAppear { if let active = p.active { proxy.scrollTo(active) } }
-            }
-            if model.wide {
-                Button {
-                    Task { await model.setSplit(!(model.split && pane == 1) && !model.split) }
-                } label: {
-                    Image(systemName: model.split && pane == 1 ? "xmark" : "rectangle.split.2x1")
-                        .frame(width: 34, height: 34)
-                }
-                .foregroundStyle(.secondary)
-                .opacity(model.split && pane == 0 ? 0 : 1)
-                .accessibilityLabel(model.split ? "Close Split View" : "Split View")
-            }
-            if model.wide && pane == model.lastPane && !model.actionsAbovePanel && model.mainRole == .editor {
-                WorkspaceActions().padding(.horizontal, 8)
+                .frame(height: rowHeight)
+                if !p.tabs.isEmpty { rail(p) }
             }
         }
         .clearOfTopCorners()
-        .frame(height: row ? TopRowMetrics.height : 40)
         .background(Color(.secondarySystemBackground))
         .overlay(alignment: .bottom) { Divider() }
     }
 
+    @ViewBuilder private var leadingControls: some View {
+        if leading {
+            // Window clearance belongs to the entire pinned group. Never
+            // translate just the sidebar button into its neighbour's slot.
+            HStack(spacing: 4) {
+                if model.wide { SidebarToggle() }
+                Button { model.quickNewFile() } label: {
+                    Image(systemName: "plus").frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .help("新建文件  ⌘N")
+                .accessibilityLabel("新建文件")
+            }
+            .padding(.horizontal, 6)
+            .fixedSize(horizontal: true, vertical: false)
+            .overlay(alignment: .trailing) { Divider().padding(.vertical, 8) }
+            .containerCornerOffset(.leading, sizeToFit: true)
+        }
+    }
+
+    @ViewBuilder private var trailingControls: some View {
+        // No invisible split button (or hit target) on the first split pane.
+        if trailing {
+            HStack(spacing: 0) {
+                Button { Task { await model.setSplit(!model.split) } } label: {
+                    Image(systemName: model.split ? "xmark" : "rectangle.split.2x1")
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(model.split ? "Close Split View" : "Split View")
+                if !model.actionsAbovePanel && model.mainRole == .editor {
+                    WorkspaceActions().padding(.horizontal, 8)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private func rail(_ p: Pane) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(p.tabs, id: \.self) { path in
+                        tab(path, active: path == p.active).id(path)
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 8)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled(false)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .frame(height: tabHeight)
+            .clipped()
+            .contentShape(Rectangle())
+            .onChange(of: p.active, initial: true) { old, active in
+                guard let active else { return }
+                if old == active { proxy.scrollTo(active) }
+                else { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(active) } }
+            }
+            // Only follow an actual resize, not the user's horizontal pan.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, width in
+                if width > 0, let active = p.active { proxy.scrollTo(active) }
+            }
+        }
+    }
+
     private func tab(_ path: String, active: Bool) -> some View {
         let running = model.session.running && model.session.runningFile == path
-        return HStack(spacing: 6) {
-            if running { Circle().fill(.green).frame(width: 6, height: 6) }
-            if isExternal(path) { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary) }
-            Text(tabLabel(path)).font(.subheadline).lineLimit(1)
-            if active, model.problems[min(pane, 1)].total > 0 {
-                // The count opens the problems (D61, D62).
-                let counts = model.problems[min(pane, 1)]
+        let counts = model.problems[min(pane, 1)]
+        return HStack(spacing: 0) {
+            Button {
+                if active {
+                    model.focusedPane = pane
+                    model.goTo("")
+                } else { Task { await model.selectTab(path, pane: pane) } }
+            } label: {
+                HStack(spacing: 4) {
+                    if running { Circle().fill(.green).frame(width: 6, height: 6) }
+                    if isExternal(path) { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary) }
+                    Text(tabLabel(path)).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    if active {
+                        Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.leading, 10)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .frame(height: tabHeight)
+                .clipped()
+                .contentShape(Rectangle())
+            }
+            .help(path)
+            .accessibilityLabel(tabLabel(path))
+            .accessibilityAddTraits(active ? .isSelected : [])
+            if active && counts.total > 0 {
                 Button {
                     model.focusedPane = pane
                     model.showProblems()
                 } label: {
-                    Label("\(counts.total)", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2.weight(.semibold))
-                        .labelStyle(.titleAndIcon)
-                        .foregroundStyle(counts.errors > 0 ? .red : .orange)
+                    HStack(spacing: 2) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text(counts.total > 99 ? "99+" : String(counts.total))
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                    .foregroundStyle(counts.errors > 0 ? .red : .orange)
+                    .frame(width: 44, height: tabHeight)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel(counts.total == 1 ? "1 problem" : "\(counts.total) problems")
-            }
-            if active {
-                // The title's place (D58, D61, D62): the active tab opens "Go to".
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
             }
             Button {
                 Task { await model.closeTab(path, pane: pane) }
             } label: {
-                Image(systemName: "xmark").font(.caption2.weight(.semibold)).frame(width: 18, height: 18)
+                Image(systemName: "xmark").font(.caption2.weight(.semibold))
+                    .frame(width: 40, height: tabHeight).contentShape(Rectangle())
             }
             .foregroundStyle(.secondary)
             .accessibilityLabel("Close \(tabLabel(path))")
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 4)
-        .frame(height: 30)
-        .background(active ? Color(.systemBackground) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .buttonStyle(.plain)
+        .frame(width: tabWidth, height: tabHeight)
+        .background(active ? Color(.systemBackground) : Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(alignment: .trailing) { if !active { Divider().padding(.vertical, 10) } }
         .contentShape(Rectangle())
-        .onTapGesture {
-            // The active tab, tapped again: go to a symbol or line.
-            if active {
-                model.focusedPane = pane
-                model.goTo("")
-            } else { Task { await model.selectTab(path, pane: pane) } }
-        }
         .contextMenu {
             Button { Task { await model.closeTab(path, pane: pane) } } label: { Label("Close Tab", systemImage: "xmark") }
             Button { Task { await model.closeOtherTabs(path, pane: pane) } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }

@@ -166,7 +166,7 @@ struct SidebarToggle: View {
 
     var body: some View {
         Button { withAnimation { model.sidebarVisible.toggle() } } label: {
-            Image(systemName: "sidebar.left").frame(width: 34, height: 34)
+            Image(systemName: "sidebar.left").frame(width: 40, height: 40).contentShape(Rectangle())
         }
         .accessibilityLabel(model.sidebarVisible ? "Hide Files" : "Show Files")
     }

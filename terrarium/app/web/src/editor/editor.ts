@@ -2,7 +2,7 @@
 // native host. One view, one cached EditorState per file (undo history and
 // selection survive switching files). The host calls window.__editor; the
 // page reports back with editorEvent().
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, completionStatus, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import {
   defaultKeymap, deleteCharBackward, history, historyKeymap, indentLess, indentMore, indentWithTab, redo, toggleComment, undo,
 } from "@codemirror/commands";
@@ -110,6 +110,11 @@ const theme = EditorView.theme({
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": { background: "var(--selection) !important" },
   ".cm-matchingBracket": { background: "var(--bracket-match)", outline: "none" },
   ".cm-tooltip": { border: "none", borderRadius: "10px", overflow: "hidden", boxShadow: "0 4px 20px rgba(0,0,0,.2)", background: "var(--cell-bg)" },
+  ".cm-tooltip-autocomplete > ul": { maxHeight: "min(230px, calc(var(--wb-visible, 100vh) * 0.4)) !important", maxWidth: "min(92vw, 540px)" },
+  ".cm-completionDetail": {
+    opacity: "0.78", fontSize: "0.85em", display: "inline-block", maxWidth: "min(42vw, 310px)",
+    verticalAlign: "bottom", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+  },
   ".cm-tooltip-autocomplete > ul > li": { padding: "6px 10px !important", fontFamily: "var(--mono)" },
   ".cm-panels": { background: "var(--grouped-bg)", color: "var(--label)" },
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--red)", textDecorationSkipInk: "none", textUnderlineOffset: "3px" },
@@ -293,7 +298,30 @@ export class PaneEditor {
     this.view = new EditorView({ parent, state: this.makeState(null, "", false) });
     this.study = new Study(this.view, () => this.path, () => this.flush(), [theme, syntaxHighlighting(highlight)]);
     this.workbench = new Workbench(this.view, this.states, this.study);
-    new ResizeObserver(() => this.view.requestMeasure()).observe(parent);
+    // Remeasuring does not necessarily scroll the active line clear of a
+    // keyboard. Scroll only when the focused scroller shrinks; leave the
+    // document, selection, IME and focus alone.
+    const view = this.view;
+    let previousHeight = view.scrollDOM.clientHeight;
+    let previousWidth = view.scrollDOM.clientWidth;
+    let frame = 0;
+    new ResizeObserver(([entry]) => {
+      const { height, width } = entry.contentRect;
+      const shrank = height < previousHeight - 0.5 || width < previousWidth - 0.5;
+      previousHeight = height;
+      previousWidth = width;
+      view.requestMeasure();
+      if (!shrank || !view.hasFocus) return;
+      cancelAnimationFrame(frame);
+      const path = this.path;
+      frame = requestAnimationFrame(() => {
+        const room = view.scrollDOM.clientHeight;
+        if (this.path !== path || !view.hasFocus || room < 2 || this.editorEl.hidden) return;
+        const margin = Math.min(32, Math.floor(room / 5));
+        view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head,
+          { y: "nearest", yMargin: margin }) });
+      });
+    }).observe(view.scrollDOM);
     settings.subscribe(() => {
       this.view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(settings.getSnapshot().wrap, isMarkdownPath(this.path))) });
       this.view.requestMeasure();
@@ -409,12 +437,15 @@ export class PaneEditor {
       history(),
       // CM scope only: in a note, search field or console, Select All stays native.
       Prec.highest(keymap.of(["Ctrl-a", "Meta-a"].map(key => ({ key, run: selectAll })))),
+      Prec.highest(keymap.of([{ key: "Tab", run: view =>
+        !view.composing && !view.state.readOnly && view.state.selection.main.empty &&
+        completionStatus(view.state) === "active" && acceptCompletion(view) }])),
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
       code ? [
-        autocompletion({ activateOnTyping: true, icons: false, override: [analysisCompletions(this.analysisSourceOf)] }),
+        autocompletion({ activateOnTypingDelay: 85, icons: true, override: [analysisCompletions(this.analysisSourceOf, this.states)] }),
         analysisLinter(this.analysisSourceOf),
       ] : [],
       highlightActiveLine(),

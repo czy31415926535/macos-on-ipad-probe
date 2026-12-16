@@ -1,7 +1,8 @@
 // CodeMirror integration for the analysis worker: diagnostics (ty + ruff),
 // completions (ty), quick fixes (ruff fixes, "add to dependencies").
-import { type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import { localCompletionSource } from "@codemirror/lang-python";
+import { type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { syntaxTree } from "@codemirror/language";
+import { offline } from "./pythonHints";
 import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import type { EditorState, Extension, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -194,28 +195,40 @@ const KIND_TO_TYPE: Record<number, string> = {
   8: "namespace", 9: "property", 10: "property", 12: "enum", 13: "keyword", 14: "text", 21: "constant",
 };
 
-export function analysisCompletions(getSource: (state: EditorState) => AnalysisSource | null) {
+export function analysisCompletions(getSource: (state: EditorState) => AnalysisSource | null, states: Map<string, EditorState>) {
   return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
-    const word = ctx.matchBefore(/\w*/);
-    const afterDot = ctx.state.sliceDoc(Math.max(0, (word?.from ?? ctx.pos) - 1), word?.from ?? ctx.pos) === ".";
-    if (!ctx.explicit && !afterDot && (!word || word.to - word.from < 2)) return null;
+    if (ctx.state.readOnly || /String|Comment/.test(syntaxTree(ctx.state).resolveInner(ctx.pos, -1).name)) return null;
+    const word = ctx.matchBefore(/[\p{ID_Continue}]*/u);
+    if (!word) return null;
+    const dot = ctx.state.sliceDoc(Math.max(0, word.from - 1), word.from) === ".";
+    if (!ctx.explicit && !dot && (word.text.length < 2 || /^\d/.test(word.text))) return null;
     const source = getSource(ctx.state);
-    if (!source) return null;
+    if (!source || (source.cells && !source.cells.some(r => r.from <= ctx.pos && ctx.pos <= r.to))) return null;
+    const { line, column } = toLineCol(ctx.state.doc, ctx.pos);
+    const local = await offline(ctx, word.from, source.path, states);
+    if (ctx.aborted) return null;
+    // Keep the native type engine authoritative. When it is still loading, don't
+    // hold back common local candidates indefinitely. Explicit requests wait longer.
+    let timer = 0;
     try {
-      const { line, column } = toLineCol(ctx.state.doc, ctx.pos);
-      const items = await analysis.complete(source.path, source.text, line, column);
-      if (ctx.aborted) return null;
-      const options: Completion[] = items.map((i, rank) => ({
-        label: i.name,
-        type: i.kind != null ? KIND_TO_TYPE[i.kind] : undefined,
-        detail: i.detail ?? (i.module ? `from ${i.module}` : undefined),
-        apply: i.insertText ?? i.name,
-        boost: -rank / 1000,
-      }));
-      return { from: word?.from ?? ctx.pos, options, validFor: /^\w*$/ };
-    } catch {
-      return localCompletionSource(ctx);
-    }
+      const items = await Promise.race([
+        analysis.complete(source.path, source.text, line, column),
+        new Promise<null>(resolve => { timer = window.setTimeout(() => resolve(null), ctx.explicit || !local.size ? 2200 : 350); }),
+      ]);
+      items?.forEach((i, rank) => {
+        const fast = local.get(i.name);
+        const call = fast?.type === "function" && typeof fast.apply === "function" &&
+          i.kind === 2 && (!i.insertText || i.insertText === i.name);
+        local.set(i.name, {
+          label: i.name, type: i.kind != null ? KIND_TO_TYPE[i.kind] : fast?.type,
+          detail: i.detail ?? (i.module ? "from " + i.module : fast?.detail),
+          apply: call ? fast.apply : i.insertText ?? i.name, boost: 16 - rank / 1000,
+        });
+      });
+    } catch { /* Editor-only mode: keep the local candidates. */ }
+    finally { window.clearTimeout(timer); }
+    if (ctx.aborted || !local.size) return null;
+    return { from: word.from, options: [...local.values()], validFor: /^\p{ID_Continue}*$/u };
   };
 }
 

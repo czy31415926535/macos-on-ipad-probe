@@ -1,0 +1,128 @@
+// As in workbench.cjs: browser/editor test, with simulated native analysis.
+const assert = require("node:assert/strict");
+const run = require("./harness.cjs");
+const pass = name => console.log("PASS", name);
+const bridge = async ({ method, args }) => {
+  if (method !== "complete") return [];
+  const [file] = args;
+  if (file.endsWith("engine.py")) return [
+    { name: "print", kind: 2, detail: "native signature" },
+    { name: "print_node", kind: 2, insertText: "print_node()", detail: "native only" },
+  ];
+  if (file.endsWith("slow.py")) await new Promise(resolve => setTimeout(resolve, 1200));
+  if (file.endsWith("failed.py")) throw Error("offline");
+  return [];
+};
+run(async ({p, api}) => {
+  const loc = selector => p.locator(selector);
+  const entries = () => loc(".cm-tooltip-autocomplete .cm-completionLabel").allTextContents();
+  const content = loc("#editor .cm-content");
+  const open = async (name, text, at=text.length) => {
+    if (await loc(".cm-tooltip-autocomplete").isVisible()) await p.keyboard.press("Escape");
+    await api("open","Demo/"+name,text,false);
+    if (!name.endsWith(".py")) await loc(".wb-language[data-ready=yes]").waitFor();
+    const lines = text.slice(0,at).split("\n");
+    await api("setCursor",lines.length,lines.at(-1).length+1);
+    await content.focus();
+  };
+  const show = async name => {
+    await p.waitForFunction(name => Array.from(document.querySelectorAll(".cm-tooltip-autocomplete .cm-completionLabel"))
+      .some(node=>node.textContent===name),name,{timeout:7500});
+    await p.waitForTimeout(110);
+  };
+  const test = async (file, text, keys, choice) => {
+    console.log("INPUT",file,JSON.stringify(text),keys,choice);
+    await open(file,text);
+    await p.keyboard.type(keys);
+    await show(choice);
+    assert.equal(await api("text"),text+keys);
+    assert.ok((await entries()).includes(choice));
+  };
+
+  await test("simple.py","","pri","print");
+  assert.equal((await entries())[0],"print");
+  await p.keyboard.press("Tab");
+  assert.equal(await api("text"),"print()");
+  await p.keyboard.type("42");
+  assert.equal(await api("text"),"print(42)");
+  pass("Python fallback, Tab accepts, inserts caret inside ()");
+  await open("paren.py","(value)",0);
+  await p.keyboard.type("pri");await show("print");await p.keyboard.press("Tab");
+  assert.equal(await api("text"),"print(value)");
+  pass("existing parentheses are not duplicated");
+  await test("math.py","import math as m\nm",".sq","sqrt");
+  await test("path.py","import os as o\no.path",".jo","join");
+  await test("data.py","data = []\ndata",".app","append");
+  await test("dict.py","d = {}\nd",".it","items");
+  await test("word.py","name = input()\nname",".str","strip");
+  await test("read.py","input()",".spl","split");
+  pass("Python aliases, nested path, list/dict/string");
+  await test("chinese.py","成绩单 = []\n成绩单",".app","append");
+  await open("words.py","成绩总和 = 1\n成绩");
+  await loc(".wb-complete").tap();await show("成绩总和");
+  await p.keyboard.press("Tab");assert.equal(await api("text"),"成绩总和 = 1\n成绩总和");
+  pass("Unicode variable names and replacement span");
+  await open("helpers.py","def double_value(n):\n    return n*2\n");
+  await test("use.py","import helpers as h\nh",".dou","double_value");
+  pass("open sibling Python module alias");
+  await test("failed.py","","ifma","ifmain");
+  await p.keyboard.press("Tab");
+  assert.match(await api("text"),/^if __name__ == "__main__":\n    /);
+  pass("offline error falls back to Python snippet");
+  await test("engine.py","","pri","print_node");
+  assert.equal((await entries()).filter(e=>e==="print").length,1);
+  assert.ok((await loc(".cm-tooltip-autocomplete").innerText()).includes("native signature"));
+  await loc(".cm-tooltip-autocomplete .cm-completionLabel").filter({hasText:/^print_node$/}).tap();
+  assert.equal(await api("text"),"print_node()");
+  pass("native mock, deduplication, signature, custom insertion by touch");
+  await open("slow.py","");await p.keyboard.type("pri");await show("print");
+  await open("comment.py","# ");await p.keyboard.type("pri");await p.waitForTimeout(1050);
+  assert.deepEqual(await entries(),[]);
+  await open("string.py",'value = ""',9);await p.keyboard.type("pri");await p.waitForTimeout(350);
+  assert.deepEqual(await entries(),[]);
+  pass("no unsolicited Python prose suggestions or late responses after switch");
+  await open("indent.py","");await p.keyboard.press("Home");await p.keyboard.press("Tab");assert.equal(await api("text"),"    ");
+  pass("ordinary Tab indent without a selection list");
+  await p.setViewportSize({width:375,height:300});
+  await open("touch.py","pr");
+  const rect=await loc(".wb-complete").boundingBox();
+  assert.ok(rect.x>=0 && rect.x+rect.width<=375 && rect.y+rect.height<=301);
+  await loc(".wb-complete").tap();await show("print");
+  assert.ok(await content.evaluate(el=>el.contains(document.activeElement)));
+  await loc(".cm-tooltip-autocomplete .cm-completionLabel").filter({hasText:/^print$/}).tap();
+  assert.equal(await api("text"),"print()");
+  pass("touch-only completion + focus, 375 x 300 CSS px");
+  await p.setViewportSize({width:1040,height:670});
+  assert.equal(p.workers().filter(w=>w.url().includes("typeHints")).length,0);
+  await test("strings.js","const names = ['one'];\nnames[0]",".toUp","toUpperCase");
+  assert.equal(p.workers().filter(w=>w.url().includes("typeHints")).length,1);
+  await p.keyboard.press("Tab");
+  assert.equal(await api("text"),"const names = ['one'];\nnames[0].toUpperCase");
+  pass("lazy JS worker, inferred array element type, accepted result");
+  await open("model.ts","export interface Learner { gradePoint: number; fullName: string }\n");
+  await test("grades.ts","import type {Learner} from './model';\ndeclare const row: Learner;\nrow",".gr","gradePoint");
+  assert.match(await loc(".cm-tooltip-autocomplete").innerText(),/number/);
+  pass("TS same-folder interface import with property type");
+  await test("math.ts","const twice = (x: number) => x*2;\ntwice(5)",".toFi","toFixed");
+  await test("classes.js","class Person { sayHello() { return 'hi' } }\nnew Person()",".say","sayHello");
+  pass("inferred function and constructor result types");
+  await test("dynamic.js","// existingProperty\nunknownValue",".existingP","existingProperty");
+  pass("word fallback for unresolved JS objects");
+  await test("vector.cpp","std::vector<int> scores;\nscores",".pu","push_back");
+  await test("sort.cpp","std", "::so","sort");
+  await test("print.java","System.out",".pri","println");
+  await test("fmt.go","fmt",".Pri","Println");
+  await test("io.c","","sca","scanf");
+  pass("common C/C++/Java/Go contexts");
+  const sql="CREATE TABLE students (id INTEGER, grade REAL);\nCREATE TABLE other (great TEXT);\nSELECT s FROM students AS s";
+  await open("table.sql",sql,sql.indexOf(" FROM students"));
+  await p.keyboard.type(".gr");await show("grade");
+  assert.equal((await entries())[0],"grade");
+  assert.ok(!(await entries()).includes("great"));
+  assert.match(await loc(".cm-tooltip-autocomplete").innerText(),/students/);
+  pass("SQL CREATE TABLE and alias-specific column ranking");
+  await open("manual.py","import math\nmath.");
+  await p.keyboard.press("Control+Space");await show("sqrt");
+  await p.keyboard.press("Escape");assert.deepEqual(await entries(),[]);
+  pass("Ctrl+Space and Escape");
+},()=>"[]",bridge).catch(e=>{ console.error(e);process.exitCode=1; });

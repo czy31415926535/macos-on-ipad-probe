@@ -4,6 +4,7 @@ import { languages } from "@codemirror/language-data";
 import { linter, type Diagnostic } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { basename, dirname } from "../host";
+import { member, prose, scriptHints, typedHints } from "./contextHints";
 
 export const isPython = (path: string | null) => !!path && /\.(pyi?|pyw)$/i.test(path);
 export const isCodeFile = (path: string | null): path is string =>
@@ -104,10 +105,25 @@ export async function extensionsFor(path: string, states: Map<string, EditorStat
   const support = await modes.find(m => m.name === config.name)?.load();
   const width = tabWidth(config);
   const suggestions = complete(path, states, config);
+  const script = /^(JavaScript|JSX|TypeScript|TSX)$/.test(config.name);
+  const typed = /^(SQL|C|C\+\+|Java|Go)$/.test(config.name);
+  const contextual = script ? scriptHints(path, states) : typed ? typedHints(config.name) : null;
+  // Don't lose word completion in dynamic JS, user-mapped extensions, or
+  // unfamiliar types. Show it only if the member provider has no candidates.
+  const qualified: CompletionSource = async ctx => {
+    const result = await contextual?.(ctx);
+    if (result || ctx.aborted || prose(ctx) || !member(ctx)) return result ?? null;
+    return completeAnyWord(ctx);
+  };
+  const general = (source: CompletionSource): CompletionSource => ctx =>
+    prose(ctx) || (contextual && member(ctx)) ? null : source(ctx);
+  const sources = [general(suggestions), general(completeAnyWord)];
+  if (contextual) sources.unshift(qualified);
+  const data = sources.map(autocomplete => ({ autocomplete }));
   const extensions: Extension[] = [
     support ?? [], indentUnit.of(" ".repeat(width)), EditorState.tabSize.of(width),
-    autocompletion({ icons: false }),
-    EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }, { autocomplete: suggestions }]),
+    autocompletion({ activateOnTypingDelay: 95, icons: true }),
+    EditorState.languageData.of(() => data),
   ];
   if (/^(JavaScript|JSX|TypeScript|TSX|JSON|CSS|Go|Java|Rust|XML|YAML)$/.test(config.name)) {
     extensions.push(linter(view => {

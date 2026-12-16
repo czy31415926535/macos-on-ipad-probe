@@ -1,6 +1,6 @@
 const path=require("path"), fs=require("fs"), {chromium}=require("playwright");
 const sample="def total(xs):\n    value = 0\n    for x in xs:\n        value += x\n    return value\n\nprint(total([2, 3]))\n";
-async function run(test,backend=()=>null) {
+async function run(test,backend=()=>null,analysis=()=>[]) {
  const root=process.env.EDITOR_DIST || path.resolve(__dirname,"../dist");
  const browser=await chromium.launch({headless:true, executablePath:process.env.CHROME_BIN});
  try {
@@ -14,7 +14,7 @@ async function run(test,backend=()=>null) {
  await p.exposeFunction("nativePost",({op,value})=>{
   if(op==="study")return backend(value);
   if(op==="editor.event")messages.push(value);
-  if(op==="analysis")return [];
+  if(op==="analysis")return analysis(value);
   return null;
  });
  await p.route("**/*",r=>{

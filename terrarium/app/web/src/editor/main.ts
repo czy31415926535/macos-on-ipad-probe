@@ -77,7 +77,6 @@ const api: Api = {
   blur: () => editor.blur(),
   settings: (s: { fontSize: number; wrap: boolean; theme?: string }) => settings.update(s),
   themes: () => THEMES,
-  setInsets: (bottom: number) => document.documentElement.style.setProperty("--bottom-inset", `${bottom}px`),
   // self-test
   setText: (text: string) => editor.setText(text),
   diagnostics: () => editor.diagnostics(),

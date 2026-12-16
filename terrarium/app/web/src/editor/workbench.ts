@@ -39,13 +39,36 @@ export class Workbench {
   private ids = new Map<string, number>();
 
   constructor(view: EditorView, states: Map<string, EditorState>, study: Study) {
+    // SwiftUI normally shrinks the web view itself. If WebKit instead
+    // shrinks only the visual viewport, use its intersection with the page.
+    // Never subtract a keyboard frame from an already resized editor.
+    const viewport = window.visualViewport;
+    const fitViewport = () => {
+      const height = document.documentElement.clientHeight;
+      if (!height) return;
+      const clipped = viewport && viewport.scale === 1 && viewport.height > 0 && viewport.height < height - 1;
+      const start = clipped ? Math.max(0, Math.min(height - viewport.height, viewport.offsetTop)) : 0;
+      const end = clipped ? Math.max(0, height - viewport.height - start) : 0;
+      document.body.style.setProperty("--wb-start", start + "px");
+      document.body.style.setProperty("--wb-end", end + "px");
+      document.body.style.setProperty("--wb-visible", (height - start - end) + "px");
+    };
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
+    window.addEventListener("resize", fitViewport);
+    window.addEventListener("pageshow", fitViewport);
+    fitViewport();
     this.view = view;
     this.states = states;
     this.study = study;
     this.label.className = "wb-language";
     this.label.title = "语言模式";
     this.position.title = "文件符号";
-    this.bar.append(this.label, this.capability, this.position, button("⌘ 命令", () => this.palette()));
+    const complete = button("补全", () => this.suggest(), "wb-complete");
+    complete.title = "显示补全 · Ctrl+Space";
+    // Keep the editor and software keyboard focused during a touch.
+    complete.addEventListener("pointerdown", e => e.preventDefault());
+    this.bar.append(this.label, this.capability, this.position, complete, button("⌘ 命令", () => this.palette()));
     this.bar.hidden = this.dock.hidden = true;
     document.body.append(this.bar, this.dock, this.dialog);
     this.input.placeholder = "标准输入 · 修改后再运行";
@@ -100,6 +123,11 @@ export class Workbench {
       this.label.dataset.ready = "error";
       notice("语言包加载失败，保留文本：" + String(e));
     });
+  }
+  private suggest() {
+    if (this.view.composing || this.view.state.readOnly) return;
+    this.view.focus();
+    startCompletion(this.view);
   }
   positionChanged() {
     if (!this.path) return;
@@ -178,7 +206,7 @@ export class Workbench {
       items.push(["切换语言模式", () => this.choose(), this.language], ["自定义语言与片段", () => this.configure(), suffix(this.path)],
         ["跳转到符号", () => this.outline(), "⌘⇧O"], ["远程运行…", () => this.send(), "自备 Judge0 · 每次确认"]);
     }
-    items.push(["显示补全", () => { this.view.focus(); startCompletion(this.view); }],
+    items.push(["显示补全", () => this.suggest()],
       ["切换代码注释", () => { this.view.focus(); if (!toggleComment(this.view)) notice("当前模式不支持此注释"); }],
       ["查找与替换", () => openSearchPanel(this.view)],
       ["批注与心得", () => void this.study.command("notes", this.path), "⌘⇧M"],

@@ -1,12 +1,12 @@
 {
   "name": "terrarium-web",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "tsc --noEmit"
+    "check": "node ./node_modules/typescript/bin/tsc --noEmit"
   },
   "dependencies": {
     "@astral-sh/ruff-wasm-web": "^0.17.0",
@@ -48,6 +48,7 @@
     "smol-toml": "^1.9.1",
     "sql.js": "1.17.0",
     "sucrase": "3.35.1",
+    "ts-browser": "npm:typescript@5.9.3",
     "ty_wasm": "file:../vendor/ty_wasm"
   },
   "devDependencies": {
