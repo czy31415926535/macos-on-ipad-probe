@@ -1214,6 +1214,13 @@ final class AppModel {
         }
     }
 
+    func endProgramInput() {
+        // Do not drop a partially typed line. Return submits it normally.
+        guard session.awaitingInput, programInput.isEmpty else { return }
+        consoleSubmits += 1
+        Task { _ = await command("endInput") }
+    }
+
     func submitProgramInput() {
         consoleSubmits += 1
         let text = programInput

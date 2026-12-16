@@ -631,14 +631,18 @@ export class Session {
     }
   }
 
-  submitInput(text: string) {
+  // null means explicit EOF. A blank line (""), whitespace, and numeric
+  // sentinels are data; only the caller can decide when the stream ends.
+  submitInput(text: string | null) {
     const resolve = this.inputResolver;
     if (!resolve) return;
     this.inputResolver = null;
-    this.append("input", text + "\n");
+    if (text === null) this.append("system", "输入结束 (EOF)\n");
+    else this.append("input", text + "\n");
     this.flushOutput();
     this.set({ awaitingInput: false });
-    resolve(text + "\n");
+    // py-worker's setStdin maps the null response to Pyodide EOF.
+    resolve(text === null ? null : text + "\n");
   }
 
   stop() {

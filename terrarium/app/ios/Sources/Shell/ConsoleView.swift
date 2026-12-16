@@ -415,12 +415,25 @@ private struct InputLine: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         @Bindable var model = model
-        CodeField(text: $model.programInput, placeholder: "Input", field: .input, returnKey: .send, history: []) {
-            model.submitProgramInput()
+        HStack(spacing: 8) {
+            CodeField(text: $model.programInput, placeholder: "输入后按回车", field: .input, returnKey: .send, history: []) {
+                model.submitProgramInput()
+            }
+            .frame(height: 36)
+            .padding(.horizontal, 10)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+            Button {
+                model.endProgramInput()
+            } label: {
+                Text("结束输入").font(.subheadline.weight(.medium))
+                    .frame(minHeight: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .fixedSize(horizontal: true, vertical: false)
+            .disabled(!model.programInput.isEmpty)
+            .accessibilityLabel("结束输入 EOF")
+            .help("先按回车提交这一行，再结束输入。空输入框可按 ⌃D。")
         }
-        .frame(height: 32)
-        .padding(.horizontal, 10)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
     }
@@ -614,6 +627,12 @@ struct CodeField: UIViewRepresentable {
         if view.text != text { view.text = text }
         view.placeholder = placeholder
         view.history = history
+        // Keep Ctrl+D local to the program's input field, not the REPL
+        // or the editor, even while a script is waiting in a split pane.
+        view.onEndInput = nil
+        if field == .input {
+            view.onEndInput = { [weak model = model] in model?.endProgramInput() }
+        }
         view.onHistory = { [binding = $text] value in binding.wrappedValue = value }
         let wants = model.focusedField == field
         view.wantsFocus = wants
@@ -657,6 +676,7 @@ struct CodeField: UIViewRepresentable {
 final class HistoryTextField: UITextField {
     var history: [String] = []
     var onHistory: (String) -> Void = { _ in }
+    var onEndInput: (() -> Void)?
     /// Take the keyboard once on screen (input() asks before the field exists).
     var wantsFocus = false
     private var index = -1
@@ -681,12 +701,23 @@ final class HistoryTextField: UITextField {
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        if onEndInput != nil && !hasText && markedTextRange == nil {
+            let eof = UIKeyCommand(input: "d", modifierFlags: .control, action: #selector(sendEndOfInput))
+            eof.discoverabilityTitle = "结束输入 (EOF)"
+            eof.wantsPriorityOverSystemBehavior = true
+            return [eof] + (super.keyCommands ?? [])
+        }
         guard !history.isEmpty else { return super.keyCommands }
         let up = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(older))
         let down = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(newer))
         up.wantsPriorityOverSystemBehavior = true
         down.wantsPriorityOverSystemBehavior = true
         return [up, down] + (super.keyCommands ?? [])
+    }
+
+    @objc private func sendEndOfInput() {
+        guard isFirstResponder, !hasText, markedTextRange == nil else { return }
+        onEndInput?()
     }
 
     @objc private func older() {

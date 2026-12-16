@@ -205,6 +205,22 @@ export async function selftest() {
     if (!consoleText().includes("Hello, Armin!")) throw new Error(consoleText());
   });
 
+  await step("stdin_eof", async () => {
+    const path = "Tests/read_all.py";
+    const code = "import sys\nprint('rows:', repr(sys.stdin.read()))\n";
+    await fs.writeText(path, code);
+    const { done } = await runFile(path);
+    for (const line of ["10 1", "1 3", "0 0", ""]) {
+      await until(() => session.getSnapshot().awaitingInput);
+      session.submitInput(line);
+    }
+    await until(() => session.getSnapshot().awaitingInput);
+    session.submitInput(null);
+    await until(idle);
+    await done;
+    if (!consoleText().includes("rows: '10 1\\n1 3\\n0 0\\n\\n'")) throw new Error(consoleText());
+  });
+
   await step("traceback", async () => {
     await fs.writeText("Tests/boom.py", "def f():\n    return 1 / 0\n\nf()\n");
     await runFile("Tests/boom.py");

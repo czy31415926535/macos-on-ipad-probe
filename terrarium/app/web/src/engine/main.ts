@@ -48,6 +48,7 @@ const commands: Record<string, Command> = {
   runCells: ({ path, cells, source }) => session.runCells(path, cells ?? [], source ?? ""),
   restartKernel: ({ path }) => session.restartKernel(path),
   submitInput: ({ text }) => session.submitInput(text),
+  endInput: () => session.submitInput(null),
   stop: () => session.stop(),
   pause: () => session.pause(),
   resume: ({ op }) => session.resume(op),

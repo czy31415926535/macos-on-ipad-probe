@@ -1,6 +1,6 @@
 # Terrarium
 
-> **iPad Homework 3.1.0** · [中文上手与验证指南](./WORKBENCH-3.md) · [编辑器](./app/web/src/editor) · [回归测试](./app/web/tests)
+> **iPad Homework 3.1.1** · [中文上手与验证指南](./WORKBENCH-3.md) · [编辑器](./app/web/src/editor) · [回归测试](./app/web/tests)
 >
 > 这是此分支的 iPad 多语言版。下方保留上游 Terrarium 项目原始介绍，不代表本分支的发布渠道或全部能力。
 
