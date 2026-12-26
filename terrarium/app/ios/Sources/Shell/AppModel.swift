@@ -500,6 +500,35 @@ final class AppModel {
             reply(nil, nil)
         case (.engine, "test.link"), (.engine, "test.ui"), (.engine, "test.type"), (.engine, "test.turtle"), (.engine, "test.keybar"), (.engine, "test.hideKeyboard"), (.engine, "test.editorKeyboard"), (.engine, "app"):
             SelfTest.handle(self, op, value, reply)
+        case (.editor, "learning"):
+            let args = value.compactMapValues { $0 as? String }
+            guard args["action"] == "library.list" || args["action"] == "library.save" else {
+                reply(nil, "Unknown library operation")
+                return
+            }
+            studyStore.request(args, reply: reply)
+        case (.editor(let pane), "learning.newFile"):
+            guard panes.indices.contains(pane), let source = panes[pane].active,
+                  !isExternal(source), value["path"] as? String == source,
+                  let name = value["name"] as? String, !name.isEmpty, name.utf8.count <= 180,
+                  name == name.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.hasPrefix("."), !name.contains("/"), !name.contains("\\"),
+                  !name.contains(":"), name.rangeOfCharacter(from: .controlCharacters) == nil,
+                  !(name as NSString).pathExtension.isEmpty,
+                  let code = value["code"] as? String, code.utf8.count <= 262144 else {
+                reply(nil, "请检查文件名或当前目录")
+                return
+            }
+            let template = FileTemplate(id: "practice", title: name, subtitle: "", icon: "doc.text",
+                                        fileExtension: (name as NSString).pathExtension, content: code)
+            Task {
+                guard let created = await newFile(in: dirname(source), name: name, template: template) else {
+                    reply(nil, "无法创建文件，请换一个没有使用过的文件名")
+                    return
+                }
+                reply(created, nil)
+                if focused == pane, file == source { await openFile(created) }
+            }
         case (.editor, "study"):
             let args = value.compactMapValues { $0 as? String }
             guard let action = args["action"],
@@ -1103,6 +1132,9 @@ final class AppModel {
         // A notebook runs all its cells, in its kernel (D44).
         if file.hasSuffix(".ipynb") { return notebookCommand("runAll") }
         let pane = focused
+        // Do not run the project hidden behind the active practice copy.
+        if await editorCall(pane, "learnAction", ["run", file]) as? Bool == true { return }
+        guard focused == pane, self.file == file else { return }
         if !usesPythonTools(file) {
             haptic()
             await saveAll()

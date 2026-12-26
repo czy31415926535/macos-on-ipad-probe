@@ -2,12 +2,16 @@
 // native host. One view, one cached EditorState per file (undo history and
 // selection survive switching files). The host calls window.__editor; the
 // page reports back with editorEvent().
-import { acceptCompletion, autocompletion, completionStatus, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { editorCompletions } from "./completionKeys";
 import {
   defaultKeymap, deleteCharBackward, history, historyKeymap, indentLess, indentMore, indentWithTab, redo, toggleComment, undo,
 } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";
 import { selectAll } from "@codemirror/commands";
+import { pythonSignatures } from "../analysis/pythonContext";
+import { pythonKeys } from "../analysis/keyHints";
+import { knowledgeSnippets } from "./learning/snippets";
 import { Workbench } from "./workbench";
 import { grammar, isPython, symbols } from "./languages";
 import { Study } from "./study";
@@ -297,7 +301,7 @@ export class PaneEditor {
     }, highlight);
     this.view = new EditorView({ parent, state: this.makeState(null, "", false) });
     this.study = new Study(this.view, () => this.path, () => this.flush(), [theme, syntaxHighlighting(highlight)]);
-    this.workbench = new Workbench(this.view, this.states, this.study);
+    this.workbench = new Workbench(this.view, this.states, this.study, [theme, syntaxHighlighting(highlight)]);
     // Remeasuring does not necessarily scroll the active line clear of a
     // keyboard. Scroll only when the focused scroller shrinks; leave the
     // document, selection, IME and focus alone.
@@ -437,15 +441,13 @@ export class PaneEditor {
       history(),
       // CM scope only: in a note, search field or console, Select All stays native.
       Prec.highest(keymap.of(["Ctrl-a", "Meta-a"].map(key => ({ key, run: selectAll })))),
-      Prec.highest(keymap.of([{ key: "Tab", run: view =>
-        !view.composing && !view.state.readOnly && view.state.selection.main.empty &&
-        completionStatus(view.state) === "active" && acceptCompletion(view) }])),
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
       code ? [
-        autocompletion({ activateOnTypingDelay: 85, icons: true, override: [analysisCompletions(this.analysisSourceOf, this.states)] }),
+        editorCompletions({ activateOnTypingDelay: 75, icons: true, override: [analysisCompletions(this.analysisSourceOf, this.states), pythonKeys, knowledgeSnippets("Python")] }),
+        pythonSignatures,
         analysisLinter(this.analysisSourceOf),
       ] : [],
       highlightActiveLine(),
@@ -826,6 +828,7 @@ export class PaneEditor {
   }
 
   insert(text: string, cursorOffset = text.length) {
+    if (this.workbench.practiceKey("insert:" + text + ":" + cursorOffset)) return;
     const view = this.view;
     if (view.state.readOnly) return;
     const sel = view.state.selection.main;
@@ -838,6 +841,7 @@ export class PaneEditor {
   }
 
   command(name: EditorCommand) {
+    if (this.workbench.practiceKey(name)) return;
     const view = this.view;
     const commands = { undo, redo, indent: indentMore, dedent: indentLess, comment: toggleComment, search: openSearchPanel };
     if (name in commands) commands[name as keyof typeof commands](view);
@@ -846,6 +850,7 @@ export class PaneEditor {
 
   /** Keys from the native keyboard accessory. */
   key(action: string) {
+    if (this.workbench.practiceKey(action)) return;
     if (action === "dismiss") return this.view.contentDOM.blur();
     if (action === "definition") return void editorEvent("definition");
     if (action === "info") return void editorEvent("info");
@@ -1059,6 +1064,7 @@ export class PaneEditor {
 
   /** Backspace, as the keyboard would (self-test: marker lines are protected). */
   backspace() {
+    if (this.workbench.practiceKey("backspace")) return fileText(this.view.state);
     deleteCharBackward(this.view);
     return fileText(this.view.state);
   }

@@ -1,0 +1,335 @@
+[
+  {
+    "id": "bubble",
+    "title": "冒泡排序",
+    "folder": "排序",
+    "tags": "相邻交换 早停",
+    "cost": "时间 O(n²)，已有序 O(n) · 额外空间 O(1)",
+    "idea": "每次只比较相邻的两个数。左边更大就交换，它会向右移动一格。每轮结束时，未排好部分的最大值就到了最右端。下一轮可以少比较一对。",
+    "question": "先盯住 8，数一数它向右移动了几格。换成已有序输入，moved 为什么能省下后面的轮次？",
+    "code": "a = list(map(int, input().split()))\nfor end in range(len(a) - 1, 0, -1):\n    moved = False\n    for j in range(end):\n        if a[j] > a[j + 1]:\n            a[j], a[j + 1] = a[j + 1], a[j]\n            moved = True\n    if not moved:\n        break\nprint(*a)\n",
+    "cases": [
+      {
+        "label": "乱序",
+        "stdin": "5 3 8 4 2",
+        "expected": "2 3 4 5 8"
+      },
+      {
+        "label": "已有序",
+        "stdin": "1 2 3 4 5",
+        "expected": "1 2 3 4 5"
+      },
+      {
+        "label": "逆序",
+        "stdin": "5 4 3 2 1",
+        "expected": "1 2 3 4 5"
+      },
+      {
+        "label": "含重复和负数",
+        "stdin": "3 -2 3 0 -1",
+        "expected": "-2 -1 0 3 3"
+      }
+    ]
+  },
+  {
+    "id": "insertion",
+    "title": "插入排序",
+    "folder": "排序",
+    "tags": "有序前缀 挪动",
+    "cost": "时间 O(n²) · 额外空间 O(1)",
+    "idea": "像整理手牌：先把待插入的牌保存在 key，再把比它大的牌向右挪，最后填入空位。",
+    "question": "挪动时两个格子的数相同，原来的数去哪了？观察 key。",
+    "code": "a = list(map(int, input().split()))\nfor i in range(1, len(a)):\n    key = a[i]\n    j = i - 1\n    while j >= 0 and a[j] > key:\n        a[j + 1] = a[j]\n        j -= 1\n    a[j + 1] = key\nprint(*a)\n",
+    "cases": [
+      {
+        "label": "乱序",
+        "stdin": "4 2 5 1 3",
+        "expected": "1 2 3 4 5"
+      },
+      {
+        "label": "重复",
+        "stdin": "2 2 1 4",
+        "expected": "1 2 2 4"
+      }
+    ]
+  },
+  {
+    "id": "select",
+    "title": "选择排序",
+    "folder": "排序",
+    "tags": "最小值 交换",
+    "cost": "时间 O(n²) · 额外空间 O(1)",
+    "idea": "把未排序部分最小元素的下标记为 best，扫描结束后再换到前面。每轮至多交换一次。",
+    "question": "和冒泡用同一组输入。做了多少次比较？又交换了几次？",
+    "code": "a = list(map(int, input().split()))\nfor i in range(len(a) - 1):\n    best = i\n    for j in range(i + 1, len(a)):\n        if a[j] < a[best]:\n            best = j\n    if best != i:\n        a[i], a[best] = a[best], a[i]\nprint(*a)\n",
+    "cases": [
+      {
+        "label": "乱序",
+        "stdin": "5 3 8 4 2",
+        "expected": "2 3 4 5 8"
+      },
+      {
+        "label": "已有序",
+        "stdin": "1 2 3 4 5",
+        "expected": "1 2 3 4 5"
+      }
+    ]
+  },
+  {
+    "id": "lower",
+    "title": "二分查找 · 左边界",
+    "folder": "查找与区间",
+    "tags": "有序数组 左闭右开",
+    "cost": "时间 O(log n) · 额外空间 O(1)",
+    "idea": "第一行是非递减序列，第二行是目标值。区间 [lo, hi) 左侧都更小，右侧都不小于目标。区间为空时 lo 就是第一个不小于目标的位置（从 0 开始）。",
+    "question": "遇到相等的 mid，为什么不直接返回？把目标改为大于所有元素的数再试。",
+    "code": "a = list(map(int, input().split()))\ntarget = int(input())\nlo, hi = 0, len(a)\nwhile lo < hi:\n    mid = (lo + hi) // 2\n    if a[mid] < target:\n        lo = mid + 1\n    else:\n        hi = mid\nprint(lo)\n",
+    "cases": [
+      {
+        "label": "重复命中",
+        "stdin": "1 3 3 3 7 9\n3",
+        "expected": "1"
+      },
+      {
+        "label": "插在末尾",
+        "stdin": "1 3 7\n12",
+        "expected": "3"
+      },
+      {
+        "label": "空数组",
+        "stdin": "\n3",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "id": "pair",
+    "title": "双指针 · 两数之和",
+    "folder": "查找与区间",
+    "tags": "相向扫描 有序数组",
+    "cost": "时间 O(n) · 额外空间 O(1)",
+    "idea": "第一行递增，第二行是目标和。两端的和偏小，就舍去左端；偏大就舍去右端。找到时输出两个下标，找不到输出 -1。",
+    "question": "为什么和偏小时，固定左端再换一个右端也没用？",
+    "code": "a = list(map(int, input().split()))\ntarget = int(input())\nleft, right = 0, len(a) - 1\nwhile left < right:\n    total = a[left] + a[right]\n    if total == target:\n        print(left, right)\n        break\n    if total < target:\n        left += 1\n    else:\n        right -= 1\nelse:\n    print(-1)\n",
+    "cases": [
+      {
+        "label": "命中",
+        "stdin": "1 2 4 8 16\n10",
+        "expected": "1 3"
+      },
+      {
+        "label": "无解",
+        "stdin": "1 4 8\n7",
+        "expected": "-1"
+      }
+    ]
+  },
+  {
+    "id": "prefix",
+    "title": "前缀和 · 区间求和",
+    "folder": "查找与区间",
+    "tags": "空间换时间 前缀",
+    "cost": "预处理 O(n)，查询 O(1) · 额外空间 O(n)",
+    "idea": "prefix[i] 是前 i 项的和，下标从 0 起。第二行输入闭区间 left right，从前 right + 1 项中减去前 left 项即可。",
+    "question": "把 left 设为 0。若没有开头的那个 0，需要额外处理哪种情况？",
+    "code": "a = list(map(int, input().split()))\nleft, right = map(int, input().split())\nprefix = [0]\nfor x in a:\n    prefix.append(prefix[-1] + x)\nanswer = prefix[right + 1] - prefix[left]\nprint(answer)\n",
+    "cases": [
+      {
+        "label": "中间区间",
+        "stdin": "3 2 5 -1 4\n1 3",
+        "expected": "6"
+      },
+      {
+        "label": "整个数组",
+        "stdin": "3 2 5 -1 4\n0 4",
+        "expected": "13"
+      }
+    ]
+  },
+  {
+    "id": "window",
+    "title": "滑动窗口 · 最大区间和",
+    "folder": "查找与区间",
+    "tags": "定长窗口 增量",
+    "cost": "时间 O(n) · 额外空间 O(1)",
+    "idea": "第二行是窗口宽度 k（1 到数组长度）。右端进一个，左端出一个，只维护窗口内的和。",
+    "question": "把 best 的初值改成 0，全是负数时还对吗？",
+    "code": "a = list(map(int, input().split()))\nk = int(input())\ntotal = best = sum(a[:k])\nfor i in range(k, len(a)):\n    total += a[i] - a[i - k]\n    best = max(best, total)\nprint(best)\n",
+    "cases": [
+      {
+        "label": "宽度 3",
+        "stdin": "2 1 5 1 3 2\n3",
+        "expected": "9"
+      },
+      {
+        "label": "全负",
+        "stdin": "-8 -3 -2 -6\n2",
+        "expected": "-5"
+      }
+    ]
+  },
+  {
+    "id": "stack",
+    "title": "栈 · 括号匹配",
+    "folder": "数据结构",
+    "tags": "后进先出 字典",
+    "cost": "时间 O(n) · 额外空间 O(n)",
+    "idea": "只输入三种括号。遇到左括号就压栈，遇到右括号就和最近一个还没配对的左括号匹配。",
+    "question": "为什么循环没有提前结束，还要再检查一次栈？",
+    "code": "pairs = {')': '(', ']': '[', '}': '{'}\nstack = []\nfor c in input():\n    if c in '([{':\n        stack.append(c)\n    elif not stack or stack.pop() != pairs[c]:\n        print('NO')\n        break\nelse:\n    print('NO' if stack else 'YES')\n",
+    "cases": [
+      {
+        "label": "嵌套",
+        "stdin": "([]{})",
+        "expected": "YES"
+      },
+      {
+        "label": "交叉",
+        "stdin": "([)]",
+        "expected": "NO"
+      },
+      {
+        "label": "缺右括号",
+        "stdin": "(()",
+        "expected": "NO"
+      }
+    ]
+  },
+  {
+    "id": "heap",
+    "title": "小根堆 · 最大的 k 个数",
+    "folder": "数据结构",
+    "tags": "优先队列 Top K",
+    "cost": "时间 O(n log(k+1)) · 额外空间 O(k)",
+    "idea": "第二行给出 k（1 到数组长度）。只保留 k 个较大的元素，堆顶恰好是其中最小的一个。末尾按升序输出。",
+    "question": "为什么要用小根堆找最大的 k 个数？观察被替换的是哪个位置。",
+    "code": "import heapq\na = list(map(int, input().split()))\nk = int(input())\nheap = []\nfor x in a:\n    if len(heap) < k:\n        heapq.heappush(heap, x)\n    elif x > heap[0]:\n        heapq.heapreplace(heap, x)\nprint(*sorted(heap))\n",
+    "cases": [
+      {
+        "label": "前三大",
+        "stdin": "6 1 8 2 9 4 7\n3",
+        "expected": "7 8 9"
+      },
+      {
+        "label": "最大值",
+        "stdin": "3 2 5 5 1\n1",
+        "expected": "5"
+      }
+    ]
+  },
+  {
+    "id": "dsu",
+    "title": "并查集 · 统计连通块",
+    "folder": "数据结构",
+    "tags": "路径压缩 连通性",
+    "cost": "按大小合并与路径压缩 · 总时间 O(n + m α(n)) · 额外空间 O(n)",
+    "idea": "第一行给人数和关系数，后面每行给一对编号（从 1 开始）。每个人最初自成一组。只有两个根不同，组数才减少。parent[0] 是占位。",
+    "question": "试着重复输入一条关系。为什么不能读到一条关系就把组数减一？",
+    "code": "n, m = map(int, input().split())\nparent = list(range(n + 1))\nsize = [1] * (n + 1)\ngroups = n\n\ndef find(x):\n    while parent[x] != x:\n        parent[x] = parent[parent[x]]\n        x = parent[x]\n    return x\n\nfor _ in range(m):\n    a, b = map(int, input().split())\n    x, y = find(a), find(b)\n    if x != y:\n        if size[x] < size[y]:\n            x, y = y, x\n        parent[y] = x\n        size[x] += size[y]\n        groups -= 1\nprint(groups)\n",
+    "cases": [
+      {
+        "label": "合并",
+        "stdin": "6 4\n1 2\n3 4\n2 4\n4 1",
+        "expected": "3"
+      },
+      {
+        "label": "重复关系",
+        "stdin": "4 3\n1 2\n2 1\n1 2",
+        "expected": "3"
+      },
+      {
+        "label": "一个关系",
+        "stdin": "10 1\n1 3",
+        "expected": "9"
+      }
+    ]
+  },
+  {
+    "id": "bfs",
+    "title": "广度优先 · 最短路",
+    "folder": "图与递归",
+    "tags": "BFS 队列 无权图",
+    "cost": "时间 O(V + E) · 空间 O(V + E)",
+    "idea": "输入顶点数和边数，再逐行输入无向边，顶点从 0 开始。队列从近到远处理各点，输出从 0 出发的距离，-1 表示到不了。",
+    "question": "切换到 q 和 dist，观察一个节点第一次入队时何时写入距离。为什么不用等它出队？",
+    "code": "from collections import deque\nn, m = map(int, input().split())\ngraph = [[] for _ in range(n)]\nfor _ in range(m):\n    a, b = map(int, input().split())\n    graph[a].append(b)\n    graph[b].append(a)\ndist = [-1] * n\ndist[0] = 0\nq = deque([0])\nwhile q:\n    u = q.popleft()\n    for v in graph[u]:\n        if dist[v] == -1:\n            dist[v] = dist[u] + 1\n            q.append(v)\nprint(*dist)\n",
+    "cases": [
+      {
+        "label": "环与孤点",
+        "stdin": "6 5\n0 1\n0 2\n1 3\n2 3\n3 4",
+        "expected": "0 1 1 2 3 -1"
+      },
+      {
+        "label": "起点孤立",
+        "stdin": "3 1\n1 2",
+        "expected": "0 -1 -1"
+      }
+    ]
+  },
+  {
+    "id": "gcd",
+    "title": "递归 · 辗转相除",
+    "folder": "图与递归",
+    "tags": "递归 调用栈 数论",
+    "cost": "时间与栈深 O(log(min(a,b) + 1))，a、b 为正整数",
+    "idea": "两个正整数的最大公因数等于第二个数与两数余数的最大公因数。每次递归让第二个数变小，直到为 0。",
+    "question": "比较调用和返回的顺序。答案是在第几层确定的？",
+    "code": "def gcd(a, b):\n    if b == 0:\n        return a\n    return gcd(b, a % b)\n\nx, y = map(int, input().split())\nprint(gcd(x, y))\n",
+    "cases": [
+      {
+        "label": "多次调用",
+        "stdin": "84 30",
+        "expected": "6"
+      },
+      {
+        "label": "互质",
+        "stdin": "13 8",
+        "expected": "1"
+      }
+    ]
+  },
+  {
+    "id": "stairs",
+    "title": "动态规划 · 爬楼梯",
+    "folder": "动态规划",
+    "tags": "计数 状态转移",
+    "cost": "时间 O(n) · 空间 O(n)",
+    "idea": "每次走一级或两级。到第 i 级的最后一步只有两种来源：从 i−1 或 i−2 级走来。dp[0] = 1 表示空走法。",
+    "question": "把输入改成 0、1、2 再观察。只保留两个数，怎样把额外空间降为常数？",
+    "code": "n = int(input())\ndp = [1] * (n + 1)\nfor i in range(2, n + 1):\n    dp[i] = dp[i - 1] + dp[i - 2]\nprint(dp[n])\n",
+    "cases": [
+      {
+        "label": "七级台阶",
+        "stdin": "7",
+        "expected": "21"
+      },
+      {
+        "label": "空走法",
+        "stdin": "0",
+        "expected": "1"
+      }
+    ]
+  },
+  {
+    "id": "lis",
+    "title": "最长严格递增子序列",
+    "folder": "动态规划",
+    "tags": "状态转移 子序列",
+    "cost": "时间 O(n²) · 额外空间 O(n)",
+    "idea": "dp[i] 只表示以 a[i] 结尾的最优长度。回看每个比它小的前驱，尝试把当前数接在后面。",
+    "question": "为什么返回 max(dp) 而不是 dp[-1]？把最后一项换成最小值试试。",
+    "code": "a = list(map(int, input().split()))\ndp = [1] * len(a)\nfor i in range(len(a)):\n    for j in range(i):\n        if a[j] < a[i]:\n            dp[i] = max(dp[i], dp[j] + 1)\nprint(max(dp, default=0))\n",
+    "cases": [
+      {
+        "label": "末尾回落",
+        "stdin": "3 1 4 2 5 0",
+        "expected": "3"
+      },
+      {
+        "label": "相等元素",
+        "stdin": "2 2 2",
+        "expected": "1"
+      }
+    ]
+  }
+]

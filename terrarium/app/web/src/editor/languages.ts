@@ -1,8 +1,10 @@
-import { autocompletion, completeAnyWord, snippetCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
+import { completeAnyWord, snippetCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
+import { editorCompletions } from "./completionKeys";
 import { indentUnit, LanguageDescription, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { linter, type Diagnostic } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { knowledgeSnippets } from "./learning/snippets";
 import { basename, dirname } from "../host";
 import { member, prose, scriptHints, typedHints } from "./contextHints";
 
@@ -117,12 +119,12 @@ export async function extensionsFor(path: string, states: Map<string, EditorStat
   };
   const general = (source: CompletionSource): CompletionSource => ctx =>
     prose(ctx) || (contextual && member(ctx)) ? null : source(ctx);
-  const sources = [general(suggestions), general(completeAnyWord)];
+  const sources = [general(suggestions), general(completeAnyWord), general(knowledgeSnippets(config.name))];
   if (contextual) sources.unshift(qualified);
   const data = sources.map(autocomplete => ({ autocomplete }));
   const extensions: Extension[] = [
     support ?? [], indentUnit.of(" ".repeat(width)), EditorState.tabSize.of(width),
-    autocompletion({ activateOnTypingDelay: 95, icons: true }),
+    editorCompletions({ activateOnTypingDelay: 95, icons: true }),
     EditorState.languageData.of(() => data),
   ];
   if (/^(JavaScript|JSX|TypeScript|TSX|JSON|CSS|Go|Java|Rust|XML|YAML)$/.test(config.name)) {

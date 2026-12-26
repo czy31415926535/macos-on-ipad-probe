@@ -68,8 +68,26 @@ export function scriptHints(path: string, states: Map<string, EditorState>): Com
 }
 
 const groups: Record<string, string> = {
-  std: "cout cin cerr endl string vector array deque list set map pair queue stack unordered_map unordered_set sort find max min swap reverse accumulate lower_bound upper_bound make_pair",
+  std: "cout cin cerr endl string vector array deque list set map pair queue priority_queue stack unordered_map unordered_set sort find max min swap reverse accumulate lower_bound upper_bound make_pair",
   vector: "push_back pop_back emplace_back insert erase begin end size empty clear reserve resize front back at data",
+  map: "at begin end empty size clear insert emplace erase find count contains lower_bound upper_bound equal_range try_emplace",
+  unordered_map: "at begin end empty size clear insert emplace erase find count contains reserve try_emplace",
+  set: "begin end empty size clear insert emplace erase find count contains lower_bound upper_bound",
+  unordered_set: "begin end empty size clear insert emplace erase find count contains reserve",
+  queue: "front back push pop emplace empty size",
+  priority_queue: "top push pop emplace empty size",
+  stack: "top push pop emplace empty size",
+  deque: "front back push_front push_back pop_front pop_back begin end insert erase clear size empty",
+  list: "front back push_front push_back pop_front pop_back begin end insert erase clear size empty sort merge unique",
+  pair: "first second",
+  ArrayList: "add addAll clear contains get indexOf isEmpty iterator remove set size sort stream toArray",
+  HashMap: "clear containsKey containsValue entrySet get getOrDefault isEmpty keySet merge put putIfAbsent remove size values",
+  Scanner: "close hasNext hasNextInt hasNextLine next nextDouble nextInt nextLine nextLong",
+  Arrays: "asList binarySearch copyOf equals fill sort stream toString",
+  Collections: "binarySearch emptyList max min reverse rotate sort swap",
+  strings: "Builder Contains Count Fields HasPrefix HasSuffix Index Join ReplaceAll Split ToLower ToUpper TrimSpace",
+  sort: "Ints Strings Search SearchInts Slice SliceStable Sort",
+  strconv: "Atoi FormatInt Itoa ParseInt ParseFloat",
   string: "append substr find size length empty clear replace erase insert c_str begin end",
   "System.out": "println print printf format flush",
   "System.err": "println print printf",
@@ -108,10 +126,13 @@ export function typedHints(language: string): CompletionSource {
       let group: string | undefined;
       if (language === "C++") {
         if (before.endsWith("std::")) group = "std";
-        for (const m of text.matchAll(/\b(vector|string)\b(?:\s*<[^;{}]{1,100}>)?\s+(\w+)/g)) if (m[2] === owner) group = m[1];
+        for (const m of text.matchAll(/\b(vector|string|set|unordered_set|map|unordered_map|queue|priority_queue|list|deque|stack|pair)\b(?:\s*<[^;{}]{1,100}>)?\s+(\w+)/g)) if (m[2] === owner) group = m[1];
       }
-      if (language === "Java" && ["System.out", "System.err", "Math"].includes(owner)) group = owner;
-      if (language === "Go" && owner === "fmt") group = owner;
+      if (language === "Java") {
+        if (["System.out", "System.err", "Math", "Arrays", "Collections"].includes(owner)) group = owner;
+        for (const m of text.matchAll(/\b(Scanner|ArrayList|HashMap)\b(?:\s*<[^;{}]{1,100}>)?\s+(\w+)/g)) if (m[2] === owner) group = m[1];
+      }
+      if (language === "Go" && ["fmt", "sort", "strings", "strconv"].includes(owner)) group = owner;
       if (group) for (const label of groups[group].split(" ")) options.push({ label, type: "property", detail: group, boost: 22 });
     } else if (language === "C" || language === "C++") {
       for (const label of ["scanf", "fgets", "puts", "strlen", "strcmp", "malloc", "free", "fopen", "fclose"]) {

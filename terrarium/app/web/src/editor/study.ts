@@ -73,6 +73,7 @@ export class Study {
     this.style = style;
     window.setInterval(() => { void store("prune", "").catch(() => {}); }, 60000);
     window.addEventListener("keydown", e => {
+      if (document.querySelector(".learn-root[open]")) return;
       if (e.key === "Escape" && !e.isComposing && (this.review || this.history) && !document.querySelector(".study-dialog[open]")) {
         e.preventDefault();
         this.close();
@@ -141,6 +142,7 @@ export class Study {
   }
 
   command(action: string, path: string) {
+    if (document.querySelector(".learn-root[open]")) return;
     if (!eligible(path) || path !== this.path() || this.changing || document.querySelector(".study-dialog[open]")) return;
     const toggle = (action === "notes" && this.review) || (action === "history" && this.history);
     if (action === "clear" && (this.review || this.history)) return notice("先退出浏览，再清空代码");

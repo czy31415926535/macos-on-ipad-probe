@@ -1,4 +1,4 @@
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { toggleComment } from "@codemirror/commands";
 import { startCompletion } from "@codemirror/autocomplete";
@@ -8,6 +8,7 @@ import { button, el, notice, type Study } from "./study";
 import { extensionsFor, grammar, isCodeFile, isPython, modes, plain, profileFor, saveProfile, suffix, symbols, tabWidth, type Profile } from "./languages";
 import { endpoint, preview, remote, toolFor } from "./runners/tools";
 import type { Report, Job } from "./runners/session";
+import type { Capture, Entry, Library } from "./learning/library";
 import "./workbench.css";
 
 type Action = [string, () => void, string?];
@@ -38,7 +39,12 @@ export class Workbench {
   private lastOrigin = "";
   private ids = new Map<string, number>();
 
-  constructor(view: EditorView, states: Map<string, EditorState>, study: Study) {
+  private library?: Library;
+  private loading = false;
+  private style: Extension;
+
+  constructor(view: EditorView, states: Map<string, EditorState>, study: Study, style: Extension) {
+    this.style = style;
     // SwiftUI normally shrinks the web view itself. If WebKit instead
     // shrinks only the visual viewport, use its intersection with the page.
     // Never subtract a keyboard frame from an already resized editor.
@@ -68,7 +74,13 @@ export class Workbench {
     complete.title = "显示补全 · Ctrl+Space";
     // Keep the editor and software keyboard focused during a touch.
     complete.addEventListener("pointerdown", e => e.preventDefault());
-    this.bar.append(this.label, this.capability, this.position, complete, button("⌘ 命令", () => this.palette()));
+    const book = button("知识库", () => void this.learn("library"), "wb-library");
+    book.title = "算法知识库 · ⌘⇧K";
+    this.bar.append(this.label, this.capability, book, this.position, complete, button("⌘ 命令", () => this.palette()));
+    document.addEventListener("terrarium-collect", event => {
+      const detail = (event as CustomEvent<Capture & { path: string }>).detail;
+      if (detail?.path === this.path && this.path) void this.learn("capture", detail);
+    });
     this.bar.hidden = this.dock.hidden = true;
     document.body.append(this.bar, this.dock, this.dialog);
     this.input.placeholder = "标准输入 · 修改后再运行";
@@ -83,11 +95,16 @@ export class Workbench {
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.dialog.close();
       }
     });
+    // Capture before CodeMirror: Shift-Mod-K normally deletes a line.
     view.dom.addEventListener("keydown", e => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p" && this.path) {
-        e.preventDefault(); this.palette();
+      if (e.isComposing || view.composing) return;
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && this.path) {
+        e.preventDefault(); e.stopPropagation(); void this.learn("library"); return;
       }
-    });
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p" && this.path) {
+        e.preventDefault(); e.stopPropagation(); this.palette();
+      }
+    }, true);
     window.addEventListener("storage", e => {
       if (this.path && e.key === "terrarium.mode.v3:" + suffix(this.path)) this.open(this.path);
     });
@@ -95,6 +112,9 @@ export class Workbench {
 
   open(path: string | null) {
     const generation = ++this.epoch;
+    this.loading = false;
+    void this.library?.close(true);
+    this.library = undefined;
     this.close();
     this.input.value = "";
     this.dialog.close();
@@ -146,10 +166,48 @@ export class Workbench {
       this.status.textContent = "代码已改动 · 请重新运行";
     }
   }
+  private async learn(entry: Entry, capture?: Capture) {
+    if (!this.path || this.loading || this.library) return;
+    const path = this.path, epoch = this.epoch;
+    const { doc, selection } = this.view.state;
+    const selected = !selection.main.empty;
+    this.loading = true;
+    try {
+      const { Library } = await import("./learning/library");
+      if (this.epoch !== epoch) return;
+      const { from, to } = selection.main;
+      const data = capture ?? { selected, code: selected ? doc.sliceString(from, to) : doc.toString() };
+      const lib: Library = new Library(this.style, path, this.language, data, () => {
+        if (this.library === lib) this.library = undefined;
+      });
+      this.library = lib;
+      await lib.open(entry);
+    } catch (e) {
+      if (this.epoch !== epoch) return;
+      void this.library?.close(true);
+      notice("知识库打开失败：" + String(e));
+    } finally { if (this.epoch === epoch) this.loading = false; }
+  }
+  learnAction(action: string, path: string) {
+    if (!this.library && !this.loading) return false;
+    if (this.path === path) this.library?.command(action);
+    return true;
+  }
+  practiceKey(action: string) {
+    if (!this.library && !this.loading) return false;
+    this.library?.key(action);
+    return true;
+  }
   command(action: string, path: string) {
     if (!this.path || path !== this.path) return;
     if (action === "stop") { if (this.worker || this.request) this.stop(); return; }
     if (document.querySelector(".study-root, .study-dialog[open]")) return;
+    if (this.learnAction(action, path)) return;
+    if (action === "library" || action === "capture" || action === "visualize") {
+      this.dialog.close();
+      void this.learn(action);
+      return;
+    }
     if (action === "palette") this.palette();
     if (action === "run") {
       this.dialog.close();
@@ -206,6 +264,9 @@ export class Workbench {
       items.push(["切换语言模式", () => this.choose(), this.language], ["自定义语言与片段", () => this.configure(), suffix(this.path)],
         ["跳转到符号", () => this.outline(), "⌘⇧O"], ["远程运行…", () => this.send(), "自备 Judge0 · 每次确认"]);
     }
+    items.push(["算法知识库", () => void this.learn("library"), "⌘⇧K"],
+      [this.view.state.selection.main.empty ? "收录当前代码" : "收录选区", () => void this.learn("capture"), "知识库"]);
+    if (isPython(this.path)) items.push(["可视化演练", () => void this.learn("visualize"), "使用副本"]);
     items.push(["显示补全", () => this.suggest()],
       ["切换代码注释", () => { this.view.focus(); if (!toggleComment(this.view)) notice("当前模式不支持此注释"); }],
       ["查找与替换", () => openSearchPanel(this.view)],

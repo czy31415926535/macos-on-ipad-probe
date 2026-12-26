@@ -256,8 +256,17 @@ export class Review {
       const item = el("article", this.chosen === note.id ? "chosen" : "");
       const bar = el("div", "study-row");
       const remove = () => ask("删除这条批注？", "只移除这条心得，不改动代码。", "删除", () => void this.remove(note));
-      bar.append(button(label, () => this.pick(note), "grow anchor"),
-        button(note.anchor && !span ? "重定位" : "编辑", () => this.pick(note, true)),
+      bar.append(button(label, () => this.pick(note), "grow anchor"));
+      // Detached anchors are fingerprints, not text. Don't silently collect
+      // the entire file when an exact block is no longer available.
+      if (span || !note.anchor) bar.append(button("收录", () => {
+        const doc = this.code.state.doc;
+        const code = span ? doc.sliceString(doc.line(span.start).from, doc.line(span.end).to) : doc.toString();
+        document.dispatchEvent(new CustomEvent("terrarium-collect", {
+          detail: { code, path: this.path, location: label, notes: note.text, selected: !!span },
+        }));
+      }, "study-collect"));
+      bar.append(button(note.anchor && !span ? "重定位" : "编辑", () => this.pick(note, true)),
         button("删除", remove, "remove"));
       item.append(bar, button(note.text, () => this.pick(note), "study-body"));
       this.list.append(item);

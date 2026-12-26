@@ -1,0 +1,11 @@
+.cm-tooltip.py-signature {
+  box-sizing:border-box; max-width:min(425px, calc(100vw - 20px));
+  padding:8px 11px; line-height:1.5; pointer-events:none; border-radius:9px;
+  background:var(--editor-bg); color:var(--editor-fg);
+  border:1px solid color-mix(in srgb,var(--editor-fg) 18%,transparent);
+  box-shadow:0 3px 16px #0002; font:13px/1.5 system-ui,sans-serif;
+}
+.py-signature code { display:block; white-space:normal; overflow-wrap:anywhere; font-family:var(--mono); }
+.py-signature strong { padding:2px; color:var(--editor-fg); border-radius:4px; background:color-mix(in srgb,var(--tint) 25%,transparent); }
+.py-signature small { display:block; opacity:.82; margin-top:3px; white-space:normal; font-size:12px; }
+@media(max-height:350px) { .py-signature small { display:none; } }

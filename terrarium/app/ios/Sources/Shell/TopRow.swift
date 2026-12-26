@@ -36,10 +36,10 @@ extension AppModel {
         return !isMarkdown(file) && !file.lowercased().hasSuffix(".ipynb")
     }
 
-    func showWorkbench() {
+    func showWorkbench(_ action: String = "palette") {
         guard canStudy, let file else { return }
         let pane = focused
-        Task { _ = await editorCall(pane, "workbench", ["palette", file]) }
+        Task { _ = await editorCall(pane, "workbench", [action, file]) }
     }
 
     func quickNewFile() {
@@ -414,6 +414,10 @@ struct MoreMenu: View {
                 Button { model.quickNewFile() } label: { Label("新建文件", systemImage: "plus") }
                 if model.canStudy {
                     Button { model.showWorkbench() } label: { Label("命令面板", systemImage: "command") }
+                    Button { model.showWorkbench("library") } label: { Label("算法知识库", systemImage: "books.vertical") }
+                    if python {
+                        Button { model.showWorkbench("visualize") } label: { Label("可视化演练", systemImage: "chart.bar.xaxis") }
+                    }
                     Button { model.study("notes") } label: { Label("批注与心得", systemImage: "square.and.pencil") }
                     Button { model.study("history") } label: { Label("最近 30 分钟", systemImage: "clock.arrow.circlepath") }
                     Button { model.study("select") } label: { Label("全选代码", systemImage: "selection.pin.in.out") }

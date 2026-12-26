@@ -12,6 +12,8 @@
 }
 .wb-active .editor { top: var(--wb-start, 0px); bottom: calc(var(--wb-foot) + var(--wb-pane)); }
 .wb-active .problem-bar { bottom: calc(var(--wb-foot) + var(--wb-pane) + 6px); }
+/* A half-typed identifier isn't actionable while accepting a suggestion. */
+.wb-active .editor:has(.cm-tooltip-autocomplete) ~ .problem-bar { visibility:hidden; }
 .wb-active :is(.wb-bar,.wb-dock,.wb-dialog) {
   background: var(--wb-paper); color: var(--editor-fg); font: 14px/1.45 -apple-system,system-ui,sans-serif;
 }
@@ -20,6 +22,14 @@
 .wb-bar { align-items:center; height:37px; padding-inline:6px; overflow-x:auto; scrollbar-width:none; }
 .wb-bar button, .wb-dock button, .wb-dialog button {
   padding: 6px 10px; border-radius:8px; font-weight:550; color:var(--wb-accent); white-space:nowrap; min-height:34px;
+}
+.wb-bar .wb-library { display:flex; align-items:center; gap:6px; }
+.wb-bar .wb-library::before { content:""; display:block; height:13px; width:10px; border:1.6px solid currentColor; border-radius:3px; box-shadow:inset 2px 0 0 currentColor; }
+@media (max-width:595px) {
+  .wb-bar .wb-position { display:none; }
+  .wb-bar button.wb-language, .wb-bar button.wb-tool { min-width:0; flex:0 1 auto; max-width:23vw; overflow:hidden; text-overflow:ellipsis; }
+  .wb-library::before { display:none !important; }
+  .wb-bar .wb-complete { margin-left:auto; }
 }
 .wb-bar .wb-language { color:var(--editor-fg); font-weight:650; }
 .wb-bar .wb-position { margin-left:auto; font:12px var(--mono); color:var(--wb-muted); }

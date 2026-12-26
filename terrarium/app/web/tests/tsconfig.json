@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "include": [
-    "../src/editor/main.ts"
+    "../src/editor/main.ts",
+    "../src/editor/learning/trace.worker.ts"
   ]
 }

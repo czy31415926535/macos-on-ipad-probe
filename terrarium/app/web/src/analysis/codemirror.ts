@@ -205,7 +205,7 @@ export function analysisCompletions(getSource: (state: EditorState) => AnalysisS
     const source = getSource(ctx.state);
     if (!source || (source.cells && !source.cells.some(r => r.from <= ctx.pos && ctx.pos <= r.to))) return null;
     const { line, column } = toLineCol(ctx.state.doc, ctx.pos);
-    const local = await offline(ctx, word.from, source.path, states);
+    const local = await offline(ctx, word.from, source.path, states, !source.cells);
     if (ctx.aborted) return null;
     // Keep the native type engine authoritative. When it is still loading, don't
     // hold back common local candidates indefinitely. Explicit requests wait longer.
@@ -213,16 +213,19 @@ export function analysisCompletions(getSource: (state: EditorState) => AnalysisS
     try {
       const items = await Promise.race([
         analysis.complete(source.path, source.text, line, column),
-        new Promise<null>(resolve => { timer = window.setTimeout(() => resolve(null), ctx.explicit || !local.size ? 2200 : 350); }),
+        new Promise<null>(resolve => { timer = window.setTimeout(() => resolve(null), ctx.explicit || !local.size ? 2200 : 180); }),
       ]);
       items?.forEach((i, rank) => {
         const fast = local.get(i.name);
         const call = fast?.type === "function" && typeof fast.apply === "function" &&
-          i.kind === 2 && (!i.insertText || i.insertText === i.name);
+          (i.kind === 1 || i.kind === 2 || i.kind === 6) && (!i.insertText || i.insertText === i.name);
+        // Preserve local, explicit import edits. Never interpret arbitrary
+        // native insertion text as a snippet.
+        if (fast && i.module && /^(自动导入|已导入)/.test(fast.detail ?? "")) return;
         local.set(i.name, {
           label: i.name, type: i.kind != null ? KIND_TO_TYPE[i.kind] : fast?.type,
           detail: i.detail ?? (i.module ? "from " + i.module : fast?.detail),
-          apply: call ? fast.apply : i.insertText ?? i.name, boost: 16 - rank / 1000,
+          info: fast?.info, apply: call ? fast.apply : i.insertText ?? i.name, boost: 16 - rank / 1000,
         });
       });
     } catch { /* Editor-only mode: keep the local candidates. */ }

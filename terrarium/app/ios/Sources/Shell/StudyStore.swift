@@ -36,6 +36,9 @@ final class StudyStore: Sendable {
             return table?["rows"] as? [[Any]] ?? []
         }
         _ = try db.perform(["action": "open"])
+        if a["action"] == "library.list" || a["action"] == "library.save" {
+            return try library(a)
+        }
         try query("CREATE TABLE IF NOT EXISTS study (path TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(path,kind,id))")
         try query("CREATE INDEX IF NOT EXISTS study_time ON study(kind,stamp)")
         let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -75,6 +78,46 @@ final class StudyStore: Sendable {
             let data = try JSONSerialization.data(withJSONObject: rows)
             try query("COMMIT")
             return String(decoding: data, as: UTF8.self)
+        } catch {
+            _ = db.rollbackAll()
+            throw error
+        }
+    }
+
+    // Cards are intentionally independent of project paths: pruning history,
+    // moving a folder or removing a source note never touches the library.
+    // Optimistic revisions protect the same card opened in two editor panes.
+    private func library(_ a: [String: String]) throws -> String {
+        @discardableResult func shelfSQL(_ sql: String, _ params: [Any] = []) throws -> [[Any]] {
+            let raw = try db.perform(["action": "all", "sql": sql, "params": params])
+            guard let table = raw as? [String: Any], let rows = table["rows"] as? [[Any]] else {
+                throw AgentDatabase.SqlError(description: "Invalid library response")
+            }
+            return rows
+        }
+        try shelfSQL("CREATE TABLE IF NOT EXISTS learning_cards (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)")
+        if a["action"] == "library.list" {
+            let rows = try shelfSQL("SELECT id,revision,body FROM learning_cards ORDER BY id")
+            return String(decoding: try JSONSerialization.data(withJSONObject: rows), as: UTF8.self)
+        }
+        guard let id = a["id"], !id.isEmpty, id.utf8.count <= 90,
+              id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
+              let revision = Int(a["revision"] ?? ""), (0..<Int(Int32.max)).contains(revision),
+              let body = a["body"], body.utf8.count <= 262144,
+              let decoded = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+              decoded["id"] as? String == id else {
+            throw AgentDatabase.SqlError(description: "Invalid or oversized learning card")
+        }
+        try shelfSQL("BEGIN IMMEDIATE")
+        do {
+            let current = try shelfSQL("SELECT revision FROM learning_cards WHERE id=?", [id])
+            guard ((current.first?.first as? NSNumber)?.intValue ?? 0) == revision else {
+                _ = db.rollbackAll()
+                return "conflict"
+            }
+            try shelfSQL("INSERT INTO learning_cards(id,revision,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,body=excluded.body", [id, revision + 1, body])
+            try shelfSQL("COMMIT")
+            return String(revision + 1)
         } catch {
             _ = db.rollbackAll()
             throw error
